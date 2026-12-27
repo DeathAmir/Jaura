@@ -23,9 +23,9 @@
 #include "home_html.h"
 
 namespace {
-constexpr COLORREF BG=RGB(15,23,31), PANEL=RGB(25,38,47), LINE=RGB(40,56,66),
-    TEXT=RGB(232,241,244), MUTED=RGB(151,170,181), ACCENT=RGB(112,223,198);
-enum : int {ID_BACK=101,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE};
+constexpr COLORREF BG=RGB(255,255,255), PANEL=RGB(245,246,248), LINE=RGB(222,225,230),
+    TEXT=RGB(30,33,38), MUTED=RGB(100,105,114), ACCENT=RGB(42,94,180);
+enum : int {ID_BACK=101,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE,ID_MIN,ID_MAX,ID_EXIT};
 constexpr UINT WM_NEW_TAB=WM_APP+1;
 std::string data_page(const std::string& content) {
     return "data:text/html;base64,"+CefBase64Encode(content.data(),content.size()).ToString();
@@ -99,7 +99,7 @@ private:
 
 class Shell {
     HINSTANCE instance_; HWND window_=nullptr, address_=nullptr;
-    HWND buttons_[7]{}; HFONT font_=nullptr,tabfont_=nullptr;
+    HWND buttons_[10]{}; HFONT font_=nullptr,tabfont_=nullptr;
     HBRUSH editBrush_=nullptr;
     std::vector<Tab> tabs_; size_t active_=0; bool shutting_=false;
     std::string apiKey_=env("JAURA_GOOGLE_API_KEY"),apiCx_=env("JAURA_GOOGLE_CX");
@@ -107,9 +107,9 @@ class Shell {
     int width_=0,height_=0,dpi_=96;
     int px(int n)const{return MulDiv(n,dpi_,96);}
     int chrome_height()const{return px(91);}
-    static constexpr int ids_[7]={ID_BACK,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE};
+    static constexpr int ids_[10]={ID_BACK,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE,ID_MIN,ID_MAX,ID_EXIT};
     RECT tab_rect(size_t i)const{
-        int start=px(112),available=std::max(px(70),width_-start-px(94));
+        int start=px(112),available=std::max(px(70),width_-start-px(232));
         int w=std::min(px(202),available/static_cast<int>(std::max(size_t(1),tabs_.size())));
         return {start+static_cast<int>(i)*w,px(6),start+static_cast<int>(i+1)*w-px(3),px(40)};
     }
@@ -140,8 +140,8 @@ class Shell {
         SendMessageW(address_,WM_SETFONT,reinterpret_cast<WPARAM>(font_),TRUE);
         SendMessageW(address_,EM_SETLIMITTEXT,8192,0);
         SetWindowSubclass(address_,edit_proc,1,reinterpret_cast<DWORD_PTR>(this));
-        const wchar_t* labels[]={L"بازگشت",L"جلو",L"بارگذاری مجدد یا توقف",L"خانه",L"برو",L"زبانه جدید",L"بستن زبانه"};
-        for(int i=0;i<7;++i)buttons_[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
+        const wchar_t* labels[]={L"بازگشت",L"جلو",L"بارگذاری مجدد یا توقف",L"خانه",L"برو",L"زبانه جدید",L"بستن زبانه",L"کوچک کردن",L"بزرگ کردن",L"بستن پنجره"};
+        for(int i=0;i<10;++i)buttons_[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
                     0,0,0,0,window_,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ids_[i])),instance_,nullptr);
     }
     void layout(){
@@ -151,8 +151,9 @@ class Shell {
         int right=width_-px(8);
         MoveWindow(buttons_[4],right-px(42),y,px(42),h,TRUE);
         MoveWindow(address_,x+px(9),y+px(7),std::max(0,right-px(56)-x),h-px(12),TRUE);
-        MoveWindow(buttons_[5],right-px(80),px(5),px(36),px(36),TRUE);
-        MoveWindow(buttons_[6],right-px(38),px(5),px(36),px(36),TRUE);
+        MoveWindow(buttons_[5],right-px(218),px(5),px(36),px(36),TRUE);
+        MoveWindow(buttons_[6],right-px(180),px(5),px(36),px(36),TRUE);
+        for(int i=7;i<10;++i)MoveWindow(buttons_[i],width_-px(138)+px(46)*(i-7),0,px(46),px(42),TRUE);
         auto r=content_rect();
         for(size_t i=0;i<tabs_.size();++i){
             HWND child=tabs_[i].browser->GetHost()->GetWindowHandle();
@@ -185,12 +186,14 @@ class Shell {
         const wchar_t* glyph=L"";
         switch(d->CtlID){case ID_BACK:glyph=L"←";break;case ID_FORWARD:glyph=L"→";break;
         case ID_RELOAD:glyph=current()&&current()->loading?L"×":L"↻";break;case ID_HOME:glyph=L"⌂";break;
-        case ID_GO:glyph=L"↵";break;case ID_ADD:glyph=L"+";break;case ID_CLOSE:glyph=L"×";break;}
+        case ID_GO:glyph=L"↵";break;case ID_ADD:glyph=L"+";break;case ID_CLOSE:glyph=L"×";break;case ID_MIN:glyph=L"−";break;case ID_MAX:glyph=IsZoomed(window_)?L"❐":L"□";break;case ID_EXIT:glyph=L"×";break;}
         DrawTextW(d->hDC,glyph,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
         if(d->itemState&ODS_FOCUS){RECT r=d->rcItem;InflateRect(&r,-2,-2);DrawFocusRect(d->hDC,&r);}
     }
     LRESULT message(UINT m,WPARAM p,LPARAM l){
         switch(m){
+        case WM_NCCALCSIZE:if(p){if(IsZoomed(window_)){auto* n=reinterpret_cast<NCCALCSIZE_PARAMS*>(l);MONITORINFO mi{sizeof(mi)};if(GetMonitorInfoW(MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),&mi))n->rgrc[0]=mi.rcWork;}return 0;}break;
+        case WM_NCHITTEST:{POINT pt{static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))};ScreenToClient(window_,&pt);int e=px(7);if(!IsZoomed(window_)){bool left=pt.x<e,right=pt.x>=width_-e,top=pt.y<e,bottom=pt.y>=height_-e;if(top)return left?HTTOPLEFT:right?HTTOPRIGHT:HTTOP;if(bottom)return left?HTBOTTOMLEFT:right?HTBOTTOMRIGHT:HTBOTTOM;if(left)return HTLEFT;if(right)return HTRIGHT;}if(pt.y<px(42)&&pt.x<width_-px(232)){for(size_t i=0;i<tabs_.size();++i){RECT r=tab_rect(i);if(PtInRect(&r,pt))return HTCLIENT;}return HTCAPTION;}return HTCLIENT;}
         case WM_CREATE:create_controls();return 0;
         case WM_SIZE:if(address_)layout();return 0;
         case WM_DPICHANGED:{dpi_=HIWORD(p);font();auto* r=reinterpret_cast<RECT*>(l);SetWindowPos(window_,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);return 0;}
@@ -202,7 +205,7 @@ class Shell {
             switch(LOWORD(p)){case ID_BACK:if(auto* t=current())t->browser->GoBack();break;
             case ID_FORWARD:if(auto* t=current())t->browser->GoForward();break;
             case ID_RELOAD:reload();break;case ID_HOME:home();break;case ID_GO:go();break;
-            case ID_ADD:add(home_url());break;case ID_CLOSE:close_current();break;}
+            case ID_ADD:add(home_url());break;case ID_CLOSE:close_current();break;case ID_MIN:ShowWindow(window_,SW_MINIMIZE);break;case ID_MAX:ShowWindow(window_,IsZoomed(window_)?SW_RESTORE:SW_MAXIMIZE);break;case ID_EXIT:shutdown();break;}
         }return 0;
         case WM_LBUTTONDOWN:{POINT pt{static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))};
             for(size_t i=0;i<tabs_.size();++i){RECT r=tab_rect(i);if(PtInRect(&r,pt)){activate(i);break;}}return 0;}
@@ -228,9 +231,10 @@ public:
         window_=CreateWindowExW(0,wc.lpszClassName,L"Jaura",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
                                CW_USEDEFAULT,CW_USEDEFAULT,1220,820,nullptr,nullptr,instance_,this);
         if(!window_)return false;
-        BOOL dark=TRUE;DwmSetWindowAttribute(window_,20,&dark,sizeof(dark));
+        BOOL dark=FALSE;DwmSetWindowAttribute(window_,20,&dark,sizeof(dark));
         ShowWindow(window_,SW_SHOW);UpdateWindow(window_);
-        if(!add(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url()))return false;
+        auto initial=std::make_unique<std::string>(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url());
+        if(!PostMessageW(window_,WM_NEW_TAB,0,reinterpret_cast<LPARAM>(initial.get())))return false;initial.release();
         if(smoke_)SetTimer(window_,1,5000,nullptr);
         return true;
     }
@@ -299,7 +303,7 @@ public:
         auto dict=value->GetDictionary();
         if(dict->HasKey("error")){load(*t,jaura::google(query));return;}
         auto items=dict->GetList("items");
-        std::string page="<!doctype html><html lang=fa dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'\"><title>جست‌وجوی ژائورا</title><style>body{background:#0e151d;color:#e9f1f3;font:16px Segoe UI,sans-serif;max-width:760px;margin:60px auto;padding:20px}a{color:#70dfc6}article{padding:18px 0;border-bottom:1px solid #26343e}p{color:#a6bbc4;line-height:1.55}</style><h1>نتایج جست‌وجو</h1><p>"+jaura::html(query)+" · Google Programmable Search</p>";
+        std::string page="<!doctype html><html lang=fa dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'\"><title>جست‌وجوی ژائورا</title><style>body{background:#ffffff;color:#202124;font:16px Segoe UI,sans-serif;max-width:760px;margin:60px auto;padding:20px}a{color:#2459b4}article{padding:18px 0;border-bottom:1px solid #e1e4e8}p{color:#62676e;line-height:1.55}</style><h1>نتایج جست‌وجو</h1><p>"+jaura::html(query)+" · Google Programmable Search</p>";
         size_t count=0;if(items)for(size_t i=0;i<items->GetSize()&&i<10;++i){
             auto item=items->GetDictionary(i);if(!item)continue;auto link=item->GetString("link").ToString();
             if(!jaura::web_url(link))continue;
@@ -361,6 +365,7 @@ public:
     App(HINSTANCE i,bool smoke,std::string file):instance_(i),smoke_(smoke),smoke_file_(std::move(file)){}
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override{return this;}
     void OnBeforeCommandLineProcessing(const CefString& process_type,CefRefPtr<CefCommandLine> command_line) override{
+        if(process_type.empty()){command_line->AppendSwitch("disable-background-networking");command_line->AppendSwitch("disable-component-update");}
         if(smoke_ && process_type.empty()){command_line->AppendSwitch("disable-gpu");command_line->AppendSwitch("disable-gpu-compositing");}
     }
     void OnContextInitialized() override{
@@ -381,6 +386,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,LPWSTR,int,void* sandbox_
     bool smoke=cmd->HasSwitch("jaura-smoke");auto marker=cmd->GetSwitchValue("jaura-smoke").ToString();
     CefSettings settings;settings.no_sandbox=false;
     settings.command_line_args_disabled=true;
+    settings.persist_session_cookies=true;
     settings.log_severity=smoke?LOGSEVERITY_INFO:LOGSEVERITY_WARNING;
     CefString(&settings.locale)="fa";
     if(smoke)CefString(&settings.log_file)=wide(marker+".log");

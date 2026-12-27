@@ -47,5 +47,6 @@ jobs:
           path: |
             artifacts/Jaura-Setup-${{ matrix.arch }}.exe*
             artifacts/Jaura-Setup-Online-${{ matrix.arch }}.exe*
+            artifacts/Jaura-Update-${{ matrix.arch }}.exe*
           if-no-files-found: error
           compression-level: 0

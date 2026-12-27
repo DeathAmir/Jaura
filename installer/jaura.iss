@@ -18,7 +18,9 @@ DefaultDirName={localappdata}\Programs\Jaura
 DefaultGroupName=Jaura
 UninstallDisplayIcon={app}\Jaura.exe
 OutputDir={#Out}
-#ifdef Online
+#ifdef Update
+OutputBaseFilename=Jaura-Update-{#Arch}
+#elif defined(Online)
 OutputBaseFilename=Jaura-Setup-Online-{#Arch}
 #else
 OutputBaseFilename=Jaura-Setup-{#Arch}
@@ -35,7 +37,11 @@ DisableProgramGroupPage=yes
 CloseApplications=yes
 RestartApplications=no
 [Files]
-#ifdef Online
+#ifdef Update
+Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\Vazirmatn-Bold.ttf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\Vazirmatn-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
+#elif defined(Online)
 Source: "{#Stage}\Jaura.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Vazirmatn-Bold.ttf"; DestDir: "{app}"; Flags: ignoreversion
@@ -53,7 +59,23 @@ Name: "{autoprograms}\Jaura"; Filename: "{app}\Jaura.exe"
 Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant ""*S-1-15-2-2:(OI)(CI)(RX)"" /T"; Flags: runhidden waituntilterminated
 Filename: "{app}\Jaura.exe"; Description: "اجرای ژائورا"; Flags: nowait postinstall skipifsilent
 
-#ifdef Online
+#ifdef Update
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  VersionText: AnsiString;
+  Root: String;
+begin
+  Root := ExpandConstant('{app}');
+  Result := 'Install the matching full Jaura version first. This update does not include CEF.';
+  if not FileExists(Root + '\Jaura.exe') then Exit;
+  if not FileExists(Root + '\libcef.dll') then Exit;
+  if not LoadStringFromFile(Root + '\cef-version.txt', VersionText) then Exit;
+  if Trim(String(VersionText)) <> '{#CefVersion}' then Exit;
+  if CompareText(GetSHA256OfFile(Root + '\Jaura.exe'), '{#BootstrapHash}') <> 0 then Exit;
+  Result := '';
+end;
+#elif defined(Online)
 [Code]
 var
   DownloadPage: TDownloadWizardPage;

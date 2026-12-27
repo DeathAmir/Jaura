@@ -1,4 +1,4 @@
-param([ValidateSet("x86","x64")][string]$Arch="x64", [Parameter(Mandatory=$true)][string]$Jauc, [string]$CefVersion="", [switch]$Diagnostics)
+param([ValidateSet("x86","x64")][string]$Arch="x64", [Parameter(Mandatory=$true)][string]$Jauc, [string]$CefVersion="158.0.7+g8900448+chromium-158.0.8127.108", [switch]$Diagnostics)
 $ErrorActionPreference="Stop"
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -64,3 +64,10 @@ $hash=(Get-FileHash $setup.FullName -Algorithm SHA256).Hash
 $bytes=(Get-ChildItem $stage -File -Recurse | Measure-Object Length -Sum).Sum
 Write-Host "Jaura $Arch runtime: $([math]::Round($bytes/1MB,2)) MiB; installer: $([math]::Round($setup.Length/1MB,2)) MiB"
 if($env:GITHUB_STEP_SUMMARY){"| $Arch | $([math]::Round($bytes/1MB,2)) MiB | $([math]::Round($setup.Length/1MB,2)) MiB |" | Add-Content $env:GITHUB_STEP_SUMMARY}
+
+$bootstrapHash=(Get-FileHash "$stage\Jaura.exe" -Algorithm SHA256).Hash
+& $iscc "/DUpdate=1" "/DArch=$Arch" "/DStage=$stage" "/DOut=$artifact" "/DCefVersion=$version" "/DBootstrapHash=$bootstrapHash" "$root\installer\jaura.iss"
+if($LASTEXITCODE){throw "Update package build failed"}
+$patch=Get-Item "$artifact\Jaura-Update-$Arch.exe"
+"$((Get-FileHash $patch.FullName -Algorithm SHA256).Hash)  $($patch.Name)" | Set-Content "$artifact\$($patch.Name).sha256" -Encoding ASCII
+Write-Host "Jaura update: $([math]::Round($patch.Length/1MB,2)) MiB"
