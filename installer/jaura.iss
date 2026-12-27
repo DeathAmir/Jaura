@@ -38,6 +38,7 @@ RestartApplications=no
 #ifdef Online
 Source: "{#Stage}\Jaura.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\Vazirmatn-Bold.ttf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\*.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{tmp}\{#CefFolder}\Release\*.dll"; DestDir: "{app}"; Flags: external ignoreversion; ExternalSize: 0
 Source: "{tmp}\{#CefFolder}\Release\*.bin"; DestDir: "{app}"; Flags: external ignoreversion; ExternalSize: 0
@@ -50,7 +51,7 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 Name: "{autoprograms}\Jaura"; Filename: "{app}\Jaura.exe"
 [Run]
 Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant ""*S-1-15-2-2:(OI)(CI)(RX)"" /T"; Flags: runhidden waituntilterminated
-Filename: "{app}\Jaura.exe"; Description: "Launch Jaura"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Jaura.exe"; Description: "اجرای ژائورا"; Flags: nowait postinstall skipifsilent
 
 #ifdef Online
 [Code]

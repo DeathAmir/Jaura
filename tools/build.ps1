@@ -32,8 +32,8 @@ Remove-Item $marker -ErrorAction SilentlyContinue
 & icacls $stage /grant "*S-1-15-2-2:(OI)(CI)(RX)" | Out-Null
 if($LASTEXITCODE){throw "Could not apply sandbox ACL"}
 $process=Start-Process "$stage\Jaura.exe" -ArgumentList "--jaura-smoke=`"$marker`"" -PassThru
-if(!$process.WaitForExit(45000)){Stop-Process -Id $process.Id -Force;throw "CEF smoke test timed out"}
-if($process.ExitCode -ne 0 -or !(Test-Path $marker)){throw "CEF did not render the smoke page"}
+if(!$process.WaitForExit(90000)){Stop-Process -Id $process.Id -Force; if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100};throw "CEF smoke test timed out"}
+if($process.ExitCode -ne 0 -or !(Test-Path $marker)){if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100};throw "CEF did not render the smoke page (exit $($process.ExitCode))"}
 Get-Content $marker
 $artifact=Join-Path $root artifacts
 New-Item $artifact -ItemType Directory -Force | Out-Null

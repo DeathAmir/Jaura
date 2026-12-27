@@ -55,7 +55,7 @@ add_custom_target(jau_policy DEPENDS "${JAU_OBJ}" "${JAU_HEADER}")
 set_source_files_properties("${JAU_OBJ}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
 add_custom_command(OUTPUT "${GENERATED}/home_html.h"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.py" "${CMAKE_CURRENT_SOURCE_DIR}/ui/home.html" "${GENERATED}/home_html.h"
-  DEPENDS tools/embed.py ui/home.html VERBATIM)
+  DEPENDS tools/embed.py ui/home.html ui/Vazirmatn-Bold.woff2 VERBATIM)
 add_library(Jaura SHARED src/browser.cpp "${JAU_OBJ}" "${JAU_HEADER}" "${GENERATED}/home_html.h")
 add_dependencies(Jaura jau_policy libcef_dll_wrapper)
 SET_LIBRARY_TARGET_PROPERTIES(Jaura)
@@ -67,6 +67,8 @@ COPY_FILES(Jaura "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR
 COPY_FILES(Jaura "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
 SET_LPAC_ACLS(Jaura)
 add_custom_command(TARGET Jaura POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ui/Vazirmatn-Bold.ttf" "${CEF_TARGET_OUT_DIR}/Vazirmatn-Bold.ttf"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ui/OFL.txt" "${CEF_TARGET_OUT_DIR}/Vazirmatn-OFL.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CEF_TARGET_OUT_DIR}/LICENSE.txt"
   VERBATIM)

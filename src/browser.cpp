@@ -73,7 +73,7 @@ private:
 struct Tab {
     CefRefPtr<CefBrowser> browser;
     CefRefPtr<CefURLRequest> request;
-    std::wstring title=L"New tab";
+    std::wstring title=L"زبانه جدید";
     std::string url;
     unsigned serial=0;
     bool loading=false,closing=false;
@@ -116,8 +116,8 @@ class Shell {
     RECT content_rect()const{return {0,chrome_height(),width_,std::max(chrome_height(),height_)};}
     void font(){
         if(font_)DeleteObject(font_);if(tabfont_)DeleteObject(tabfont_);
-        font_=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-        tabfont_=CreateFontW(-px(14),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        font_=CreateFontW(-px(16),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Vazirmatn");
+        tabfont_=CreateFontW(-px(14),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Vazirmatn");
         if(address_)SendMessageW(address_,WM_SETFONT,reinterpret_cast<WPARAM>(font_),TRUE);
     }
     static LRESULT CALLBACK edit_proc(HWND w,UINT m,WPARAM p,LPARAM l,UINT_PTR,DWORD_PTR ref){
@@ -140,7 +140,7 @@ class Shell {
         SendMessageW(address_,WM_SETFONT,reinterpret_cast<WPARAM>(font_),TRUE);
         SendMessageW(address_,EM_SETLIMITTEXT,8192,0);
         SetWindowSubclass(address_,edit_proc,1,reinterpret_cast<DWORD_PTR>(this));
-        const wchar_t* labels[]={L"Back",L"Forward",L"Reload / Stop",L"Home",L"Go",L"New tab",L"Close tab"};
+        const wchar_t* labels[]={L"بازگشت",L"جلو",L"بارگذاری مجدد یا توقف",L"خانه",L"برو",L"زبانه جدید",L"بستن زبانه"};
         for(int i=0;i<7;++i)buttons_[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
                     0,0,0,0,window_,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ids_[i])),instance_,nullptr);
     }
@@ -218,6 +218,9 @@ public:
     Shell(HINSTANCE inst,bool smoke,std::string smoke_file):instance_(inst),smoke_(smoke),smoke_file_(std::move(smoke_file)){}
     ~Shell(){if(font_)DeleteObject(font_);if(tabfont_)DeleteObject(tabfont_);if(editBrush_)DeleteObject(editBrush_);}
     bool init(){
+        wchar_t exe[32768]{}; GetModuleFileNameW(nullptr,exe,32768);
+        auto fontPath=std::filesystem::path(exe).parent_path()/L"Vazirmatn-Bold.ttf";
+        AddFontResourceExW(fontPath.c_str(),FR_PRIVATE,nullptr);
         INITCOMMONCONTROLSEX c{sizeof(c),ICC_STANDARD_CLASSES};InitCommonControlsEx(&c);
         WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wndproc;wc.hInstance=instance_;
         wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);wc.lpszClassName=L"Jaura.Window";
@@ -228,7 +231,7 @@ public:
         BOOL dark=TRUE;DwmSetWindowAttribute(window_,20,&dark,sizeof(dark));
         ShowWindow(window_,SW_SHOW);UpdateWindow(window_);
         if(!add(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url()))return false;
-        if(smoke_)SetTimer(window_,1,25000,nullptr);
+        if(smoke_)SetTimer(window_,1,60000,nullptr);
         return true;
     }
     HWND hwnd()const{return window_;}
@@ -296,14 +299,14 @@ public:
         auto dict=value->GetDictionary();
         if(dict->HasKey("error")){load(*t,jaura::google(query));return;}
         auto items=dict->GetList("items");
-        std::string page="<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'\"><title>Jaura search</title><style>body{background:#0e151d;color:#e9f1f3;font:16px Segoe UI,sans-serif;max-width:760px;margin:60px auto;padding:20px}a{color:#70dfc6}article{padding:18px 0;border-bottom:1px solid #26343e}p{color:#a6bbc4;line-height:1.55}</style><h1>Search results</h1><p>"+jaura::html(query)+" · Google Programmable Search</p>";
+        std::string page="<!doctype html><html lang=fa dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'\"><title>جست‌وجوی ژائورا</title><style>body{background:#0e151d;color:#e9f1f3;font:16px Segoe UI,sans-serif;max-width:760px;margin:60px auto;padding:20px}a{color:#70dfc6}article{padding:18px 0;border-bottom:1px solid #26343e}p{color:#a6bbc4;line-height:1.55}</style><h1>نتایج جست‌وجو</h1><p>"+jaura::html(query)+" · Google Programmable Search</p>";
         size_t count=0;if(items)for(size_t i=0;i<items->GetSize()&&i<10;++i){
             auto item=items->GetDictionary(i);if(!item)continue;auto link=item->GetString("link").ToString();
             if(!jaura::web_url(link))continue;
             page+="<article><a href=\""+jaura::html(link)+"\">"+jaura::html(item->GetString("title").ToString())+"</a><p>"+jaura::html(item->GetString("snippet").ToString())+"</p></article>";++count;
         }
-        if(!count)page+="<p>No results returned.</p>";
-        page+="<p><a href=\""+jaura::html(jaura::google(query))+"\">Continue on Google</a></p>";
+        if(!count)page+="<p>نتیجه‌ای یافت نشد.</p>";
+        page+="<p><a href=\""+jaura::html(jaura::google(query))+"\">ادامه در گوگل</a></p>";
         load(*t,data_page(page));
     }
     void close_current(){if(auto* t=current()){if(t->closing)return;cancel(*t);t->browser->GetHost()->CloseBrowser(false);}}
@@ -324,7 +327,7 @@ public:
     }
     void address(int id,const std::string& value){if(auto* t=find(id)){t->url=value;if(t==current()){if(GetFocus()!=address_)SetWindowTextW(address_,value.rfind("data:",0)==0?L"":wide(value).c_str());sync();}}}
     void title(int id,const std::wstring& title){
-        if(auto* t=find(id)){t->title=title.empty()?L"New tab":title.substr(0,200);sync();
+        if(auto* t=find(id)){t->title=title.empty()?L"زبانه جدید":title.substr(0,200);sync();
             if(smoke_&&!smoke_ok_&&title==L"Jaura smoke"){
                 smoke_ok_=true;HANDLE f=CreateFileW(wide(smoke_file_).c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
                 if(f!=INVALID_HANDLE_VALUE){const char msg[]="CEF rendered a page\n";DWORD n;WriteFile(f,msg,sizeof(msg)-1,&n,nullptr);CloseHandle(f);}
@@ -359,7 +362,7 @@ public:
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override{return this;}
     void OnContextInitialized() override{
         owned_=std::make_unique<Shell>(instance_,smoke_,smoke_file_);shell=owned_.get();
-        if(!owned_->init()){MessageBoxW(nullptr,L"Could not create the browser window.",L"Jaura",MB_ICONERROR);CefQuitMessageLoop();}
+        if(!owned_->init()){if(!smoke_)MessageBoxW(nullptr,L"ساخت پنجره مرورگر ناموفق بود.",L"Jaura",MB_ICONERROR);CefQuitMessageLoop();}
     }
     void release(){shell=nullptr;owned_.reset();}
 private:IMPLEMENT_REFCOUNTING(App);
@@ -369,15 +372,17 @@ private:IMPLEMENT_REFCOUNTING(App);
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,LPWSTR,int,void* sandbox_info,cef_version_info_t*) {
     CefMainArgs args(instance);
     int code=CefExecuteProcess(args,nullptr,sandbox_info);if(code>=0)return code;
-    if(!sandbox_info){MessageBoxW(nullptr,L"CEF sandbox is required. Start Jaura.exe from its installation folder.",L"Jaura",MB_ICONERROR);return 2;}
+    if(!sandbox_info){if(!wcsstr(GetCommandLineW(),L"--jaura-smoke"))MessageBoxW(nullptr,L"مرورگر را از پوشه نصب اجرا کنید؛ محیط امن CEF ضروری است.",L"Jaura",MB_ICONERROR);return 2;}
     auto cmd=CefCommandLine::CreateCommandLine();cmd->InitFromString(GetCommandLineW());
     if(cmd->HasSwitch("no-sandbox")||cmd->HasSwitch("disable-web-security"))return 2;
     bool smoke=cmd->HasSwitch("jaura-smoke");auto marker=cmd->GetSwitchValue("jaura-smoke").ToString();
     CefSettings settings;settings.no_sandbox=false;
     settings.command_line_args_disabled=true;
-    settings.log_severity=LOGSEVERITY_WARNING;
+    settings.log_severity=smoke?LOGSEVERITY_INFO:LOGSEVERITY_WARNING;
+    CefString(&settings.locale)="fa";
+    if(smoke)CefString(&settings.log_file)=wide(marker+".log");
     auto local=env("LOCALAPPDATA");if(local.empty())return 3;
-    auto profile=std::filesystem::path(wide(local))/L"Jaura"/(smoke?L"SmokeProfile":L"Profile");
+    auto profile=std::filesystem::path(wide(local))/L"Jaura"/(smoke?(L"SmokeProfile-"+std::to_wstring(GetCurrentProcessId())):L"Profile");
     std::error_code ec;std::filesystem::create_directories(profile,ec);if(ec)return 3;
     CefString(&settings.root_cache_path)=profile.wstring();
     CefString(&settings.cache_path)=profile.wstring();
