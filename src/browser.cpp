@@ -47,13 +47,16 @@ class Shell;
 Shell* shell=nullptr;
 
 class Client final : public CefClient, public CefLifeSpanHandler, public CefDisplayHandler,
-                      public CefLoadHandler, public CefKeyboardHandler, public CefDownloadHandler {
+                      public CefLoadHandler, public CefKeyboardHandler, public CefDownloadHandler, public CefContextMenuHandler {
 public:
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override{return this;}
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override{return this;}
     CefRefPtr<CefLoadHandler> GetLoadHandler() override{return this;}
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override{return this;}
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override{return this;}
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override{return this;}
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,CefRefPtr<CefMenuModel> model) override{model->AddSeparator();model->AddItem(MENU_ID_USER_FIRST,L"بررسی عنصر (Inspect)");}
+    bool OnContextMenuCommand(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,int,EventFlags) override;
     void OnBeforeClose(CefRefPtr<CefBrowser>) override;
     void OnAddressChange(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,const CefString&) override;
     void OnTitleChange(CefRefPtr<CefBrowser>,const CefString&) override;
@@ -261,7 +264,15 @@ public:
     }
     void activate(size_t i){if(i>=tabs_.size())return;active_=i;layout();if(auto* t=current()){SetWindowTextW(address_,t->url.rfind("data:",0)==0?L"":wide(t->url).c_str());t->browser->GetHost()->SetFocus(true);}sync();}
     void focus_address(){SetFocus(address_);SendMessageW(address_,EM_SETSEL,0,-1);}
+    void devtools(bool inspect=false,CefPoint point=CefPoint()){
+        auto* t=current();if(!t||t->closing)return;
+        auto host=t->browser->GetHost();
+        if(host->HasDevTools()&&!inspect){host->CloseDevTools();return;}
+        CefWindowInfo info;info.SetAsPopup(window_,L"Jaura Developer Tools");info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
+        CefBrowserSettings settings;host->ShowDevTools(info,nullptr,settings,point);
+    }
     bool shortcut(int key,bool ctrl,bool shift){
+        if(key==VK_F12||(ctrl&&shift&&(key=='I'||key=='J'||key=='C'))){devtools();return true;}
         if(!ctrl)return false;
         switch(key){case 'L':focus_address();return true;case 'T':add(home_url());focus_address();return true;
         case 'W':close_current();return true;case 'R':reload();return true;
@@ -341,6 +352,11 @@ public:
     }
     void loading(int id,bool value){if(auto* t=find(id)){t->loading=value;sync();}}
 };
+bool Client::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams> params,int command,EventFlags){
+    if(command!=MENU_ID_USER_FIRST)return false;
+    CefWindowInfo info;info.SetAsPopup(shell?shell->hwnd():nullptr,L"Jaura Developer Tools");info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
+    CefBrowserSettings settings;browser->GetHost()->ShowDevTools(info,nullptr,settings,CefPoint(params->GetXCoord(),params->GetYCoord()));return true;
+}
 void Client::OnBeforeClose(CefRefPtr<CefBrowser> b){if(shell)shell->closed(b->GetIdentifier());}
 void Client::OnAddressChange(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,const CefString& url){if(shell&&f->IsMain())shell->address(b->GetIdentifier(),url.ToString());}
 void Client::OnTitleChange(CefRefPtr<CefBrowser> b,const CefString& title){if(shell)shell->title(b->GetIdentifier(),title.ToWString());}
