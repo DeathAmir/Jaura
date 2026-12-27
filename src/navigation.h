@@ -34,6 +34,7 @@ inline std::string google(const std::string& s) {
 struct Destination { enum Kind{Empty,Web,Search,Blocked} kind; std::string value; };
 inline Destination resolve(std::string s) {
     s=trim(std::move(s));
+    if(s.empty())return {Destination::Empty,{}};
     if(s.size()>8192||s.find_first_of("\r\n\t")!=std::string::npos)return {Destination::Blocked,{}};
     const auto hostEnd=s.find_first_of("/?#");
     const auto host=s.substr(0,hostEnd);
@@ -43,7 +44,7 @@ inline Destination resolve(std::string s) {
     bool address=host.find('.')!=std::string::npos||host=="localhost"||host.rfind("localhost:",0)==0||host.rfind("[",0)==0;
     bool scheme=colon!=std::string::npos && !(address&&port) && host.rfind("[",0)!=0;
     bool spaces=std::any_of(s.begin(),s.end(),[](unsigned char c){return std::isspace(c)!=0;});
-    switch(jau_fn_navigation_kind(s.empty(),web_url(s),scheme,spaces,address)) {
+    switch(jau_fn_navigation_kind(web_url(s),scheme,spaces,address)) {
         case 0:return {Destination::Empty,{}};
         case 1:return {Destination::Web,s};
         case 2:return {Destination::Web,"https://"+s};

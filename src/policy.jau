@@ -1,5 +1,4 @@
-func navigation_kind(empty, web_scheme, explicit_scheme, whitespace, host_like) {
-    if (empty != 0) { return 0; }
+func navigation_kind(web_scheme, explicit_scheme, whitespace, host_like) {
     if (web_scheme != 0) { return 1; }
     if (explicit_scheme != 0) { return 4; }
     if (whitespace != 0) { return 3; }
