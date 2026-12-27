@@ -1,0 +1,43 @@
+name: Jaura Windows CEF
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: DeathAmir/Jau-lang
+          ref: e486939742f71162b1312e215e7ae93e40fdd5ff
+          path: .deps/jau
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build native Jau compiler
+        shell: pwsh
+        run: |
+          cmake -S .deps/jau -B .deps/jau-build -A x64 -DJAU_ENABLE_ASM_FASTOPS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build .deps/jau-build --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build Jaura, exercise CEF renderer, compress installer
+        shell: pwsh
+        run: |
+          $jauc = (Resolve-Path .deps/jau-build/Release/jauc.exe).Path
+          ./tools/build.ps1 -Arch ${{ matrix.arch }} -Jauc $jauc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jaura-Setup-${{ matrix.arch }}
+          path: artifacts/Jaura-Setup-${{ matrix.arch }}.exe*
+          if-no-files-found: error
+          compression-level: 0

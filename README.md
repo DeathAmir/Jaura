@@ -1,2 +1,29 @@
 # Jaura
-Jaura Web Browser
+
+Jaura is an experimental native Windows web browser built with Jau and Chromium Embedded Framework (libcef). The original Jau module in `src/policy.jau` is compiled ahead of time into a COFF object and linked into Jaura: it implements address/search routing, URL encoding classification, tab limits, tab switching and selection policy. The C++ layer is the CEF/Win32 ABI bridge; CEF renders actual web pages, rather than displaying a simulated browser. The browser chrome is native Win32 and the embedded new-tab interface uses original inline SVG graphics and HTML/CSS.
+
+- Tabs, back/forward, refresh/stop, home, editable address bar, keyboard shortcuts, popup-to-tab routing and download save dialogs.
+- Google search from the address bar and home page.
+- Live GitHub release and announcement feeds from this repository. Announcements are open issues labeled `announcement`. Release/issue content is untrusted text, not embedded HTML.
+- Sandbox-enabled multiprocess CEF using the official bootstrap executable (CEF 138+). Does not disable web security or certificate checks.
+- Native Windows x86 and x64 builds, plus compressed per-user Inno Setup installers and SHA-256 files.
+- One shared CEF runtime, no Node.js/Electron framework, no debug libraries or symbols in the installer. CEF itself is large and required for rendering.
+
+## Build on Windows
+
+Install Visual Studio 2022 with Desktop development with C++, CMake, Python 3.12+, and Inno Setup 6. Build Jau-lang at commit `e486939742f71162b1312e215e7ae93e40fdd5ff` first (the CI does this automatically). Run:
+
+```powershell
+.\tools\build.ps1 -Arch x64 -Jauc "C:\Jau\build\Release\jauc.exe"
+.\tools\build.ps1 -Arch x86 -Jauc "C:\Jau\build\Release\jauc.exe"
+```
+
+The build selects a common stable CEF version for both architectures from the official CEF distribution index, verifies its published SHA-1 and size, stages release binaries, tests the Jau object and runs a real CEF smoke page before producing `artifacts/Jaura-Setup-x64.exe` or `Jaura-Setup-x86.exe`. To reproduce a particular engine build, use `-CefVersion` with the recorded version in `dist/<arch>/cef-version.txt`. Do not distribute unsigned development builds as trusted production binaries. A small app DLL does not imply a small offline CEF runtime; the CI records actual installer and installed sizes.
+
+## Google search
+
+The default is ordinary Google search navigation and does not require credentials. Existing authorized Google Custom Search JSON API customers can optionally set `JAURA_GOOGLE_API_KEY` and `JAURA_GOOGLE_CX` in the environment **before** launching Jaura. Address-bar searches then request the API asynchronously, send the key in an HTTP header, render sanitized results in the browser, and fall back to ordinary Google when credentials or API access are unavailable. The home search always uses ordinary Google search. The API is closed to new customers and scheduled to stop January 1, 2027, according to [Google's documentation](https://developers.google.com/custom-search/v1/overview); do not rely on it for new deployments. No credential is embedded in binaries, pages, logs, or the repository.
+
+## Limitations
+
+This is an early browser, not a fully hardened or audited Chrome replacement. It uses CEF's sandbox but lacks a comprehensive privacy/settings UI, password manager, full browser extension support, accessibility audit, persisted tab restore, signed automatic updater, and advanced permission prompts. GitHub updates are informational and link to releases; they do not automatically download or execute updates. Test actual websites and keep the CEF engine current before wider distribution. The project is licensed GPL-3.0; CEF has its own included license and third-party notices.
