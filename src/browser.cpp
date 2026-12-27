@@ -231,7 +231,7 @@ public:
         BOOL dark=TRUE;DwmSetWindowAttribute(window_,20,&dark,sizeof(dark));
         ShowWindow(window_,SW_SHOW);UpdateWindow(window_);
         if(!add(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url()))return false;
-        if(smoke_)SetTimer(window_,1,60000,nullptr);
+        if(smoke_)SetTimer(window_,1,5000,nullptr);
         return true;
     }
     HWND hwnd()const{return window_;}
@@ -360,6 +360,9 @@ class App final:public CefApp,public CefBrowserProcessHandler {
 public:
     App(HINSTANCE i,bool smoke,std::string file):instance_(i),smoke_(smoke),smoke_file_(std::move(file)){}
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override{return this;}
+    void OnBeforeCommandLineProcessing(const CefString& process_type,CefRefPtr<CefCommandLine> command_line) override{
+        if(smoke_ && process_type.empty()){command_line->AppendSwitch("disable-gpu");command_line->AppendSwitch("disable-gpu-compositing");}
+    }
     void OnContextInitialized() override{
         owned_=std::make_unique<Shell>(instance_,smoke_,smoke_file_);shell=owned_.get();
         if(!owned_->init()){if(!smoke_)MessageBoxW(nullptr,L"ساخت پنجره مرورگر ناموفق بود.",L"Jaura",MB_ICONERROR);CefQuitMessageLoop();}

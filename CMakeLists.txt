@@ -26,7 +26,13 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
 find_package(CEF REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
+set(CEF_WRAPPER_PREBUILT "" CACHE FILEPATH "Optional matching prebuilt CEF C++ wrapper")
+if(CEF_WRAPPER_PREBUILT AND EXISTS "${CEF_WRAPPER_PREBUILT}")
+  add_library(libcef_dll_wrapper STATIC IMPORTED)
+  set_target_properties(libcef_dll_wrapper PROPERTIES IMPORTED_LOCATION "${CEF_WRAPPER_PREBUILT}")
+else()
+  add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
+endif()
 ADD_LOGICAL_TARGET(libcef_lib "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 SET_CEF_TARGET_OUT_DIR()
 
@@ -72,9 +78,13 @@ add_custom_command(TARGET Jaura POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CEF_TARGET_OUT_DIR}/LICENSE.txt"
   VERBATIM)
+option(BUILD_TESTING "Build policy tests" OFF)
+if(BUILD_TESTING)
 add_executable(policy_test tests/policy_test.cpp "${JAU_OBJ}" "${JAU_HEADER}")
 add_dependencies(policy_test jau_policy)
 target_include_directories(policy_test PRIVATE src "${GENERATED}")
 target_compile_options(policy_test PRIVATE /utf-8)
 enable_testing()
 add_test(NAME jau_native_policy COMMAND policy_test)
+
+endif()

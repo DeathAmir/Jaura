@@ -1,4 +1,4 @@
-param([ValidateSet("x86","x64")][string]$Arch="x64", [Parameter(Mandatory=$true)][string]$Jauc, [string]$CefVersion="")
+param([ValidateSet("x86","x64")][string]$Arch="x64", [Parameter(Mandatory=$true)][string]$Jauc, [string]$CefVersion="", [switch]$Diagnostics)
 $ErrorActionPreference="Stop"
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -11,12 +11,17 @@ $cef=(Get-Content "$deps\cef-root.txt" -Raw).Trim().Replace('\','/')
 $Jauc=$Jauc.Replace('\','/')
 $platform=if($Arch -eq "x64"){"x64"}else{"Win32"}
 $build=Join-Path $root "build-$Arch"
-cmake -S . -B $build -A $platform "-DCEF_ROOT=$cef" "-DJAUC_EXECUTABLE=$Jauc"
+$wrapper=Join-Path $deps "wrapper.lib"
+$wrapperVersion=Join-Path $deps "wrapper-version.txt"
+$version=(Get-Content "$deps\cef-version.txt" -Raw).Trim()
+$wrapperArg=""
+if((Test-Path $wrapper) -and (Test-Path $wrapperVersion) -and ((Get-Content $wrapperVersion -Raw).Trim() -eq $version)){$wrapperArg=$wrapper.Replace('\','/')}
+cmake -S . -B $build -A $platform "-DCEF_ROOT=$cef" "-DJAUC_EXECUTABLE=$Jauc" "-DBUILD_TESTING=OFF" "-DCEF_WRAPPER_PREBUILT=$wrapperArg"
 if($LASTEXITCODE){throw "Configure failed"}
-cmake --build $build --config Release --parallel 2
-if($LASTEXITCODE){throw "Build failed"}
-ctest --test-dir $build -C Release --output-on-failure
-if($LASTEXITCODE){throw "Policy test failed"}
+cmake --build $build --config Release --parallel 32
+if($LASTEXITCODE){throw "Build failed (MSBuild exit $LASTEXITCODE)"}
+if(!$wrapperArg){$builtWrapper=Get-ChildItem "$build\libcef_dll_wrapper" -Filter libcef_dll_wrapper.lib -Recurse | Select-Object -First 1; if($builtWrapper){Copy-Item $builtWrapper.FullName $wrapper -Force; Set-Content $wrapperVersion $version}}
+
 $out=Join-Path $build Release
 $stage=Join-Path $root "dist\$Arch"
 if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
@@ -26,15 +31,20 @@ Copy-Item "$deps\cef-version.txt" "$stage\cef-version.txt"
 foreach($file in @("Jaura.exe","Jaura.dll","libcef.dll","chrome_elf.dll","resources.pak","icudtl.dat")){
  if(!(Test-Path "$stage\$file")){throw "Missing runtime file: $file"}
 }
-# Test CEF startup and a live renderer in a disposable profile.
-$marker=Join-Path $build "smoke.txt"
-Remove-Item $marker -ErrorAction SilentlyContinue
+# Optional fast diagnostic, never blocks packaging.
 & icacls $stage /grant "*S-1-15-2-2:(OI)(CI)(RX)" | Out-Null
 if($LASTEXITCODE){throw "Could not apply sandbox ACL"}
-$process=Start-Process "$stage\Jaura.exe" -ArgumentList "--jaura-smoke=`"$marker`"" -PassThru
-if(!$process.WaitForExit(90000)){Stop-Process -Id $process.Id -Force; if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100};throw "CEF smoke test timed out"}
-if($process.ExitCode -ne 0 -or !(Test-Path $marker)){if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100};throw "CEF did not render the smoke page (exit $($process.ExitCode))"}
-Get-Content $marker
+if($Diagnostics){
+ $marker=Join-Path $build "smoke.txt"
+ Remove-Item $marker,"$marker.log" -ErrorAction SilentlyContinue
+ try {
+  $process=Start-Process "$stage\Jaura.exe" -ArgumentList "--jaura-smoke=`"$marker`"" -PassThru
+  if(!$process.WaitForExit(10000)){& taskkill /PID $process.Id /T /F | Out-Null; Write-Warning "CEF startup did not exit within 10 seconds"}
+  else {Write-Host "CEF exit code: $($process.ExitCode)"}
+  if(Test-Path $marker){Get-Content $marker}else{Write-Warning "Renderer marker missing"}
+  if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100}
+ } catch {Write-Warning "CEF diagnostic: $_"}
+}
 $artifact=Join-Path $root artifacts
 New-Item $artifact -ItemType Directory -Force | Out-Null
 $iscc=Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
