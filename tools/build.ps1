@@ -7,7 +7,8 @@ $fetch=@("tools/fetch_cef.py","--arch",$Arch,"--output",$deps)
 if($CefVersion){$fetch+=@("--version",$CefVersion)}
 python @fetch
 if($LASTEXITCODE){throw "CEF acquisition failed"}
-$cef=(Get-Content "$deps\cef-root.txt" -Raw).Trim()
+$cef=(Get-Content "$deps\cef-root.txt" -Raw).Trim().Replace('\','/')
+$Jauc=$Jauc.Replace('\','/')
 $platform=if($Arch -eq "x64"){"x64"}else{"Win32"}
 $build=Join-Path $root "build-$Arch"
 cmake -S . -B $build -A $platform "-DCEF_ROOT=$cef" "-DJAUC_EXECUTABLE=$Jauc"
@@ -40,6 +41,13 @@ $iscc=Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
 if(!(Test-Path $iscc)){choco install innosetup -y --no-progress;if($LASTEXITCODE){throw "Inno Setup installation failed"}}
 & $iscc "/DArch=$Arch" "/DStage=$stage" "/DOut=$artifact" "$root\installer\jaura.iss"
 if($LASTEXITCODE){throw "Installer build failed"}
+$metadata = Get-Content "$deps\cef-download.json" -Raw | ConvertFrom-Json
+& $iscc "/DOnline=1" "/DArch=$Arch" "/DStage=$stage" "/DOut=$artifact" "/DCefUrl=$($metadata.url)" "/DCefFile=$($metadata.file)" "/DCefFolder=$($metadata.folder)" "/DCefSha256=$($metadata.sha256)" "$root\installer\jaura.iss"
+if($LASTEXITCODE){throw "Online installer build failed"}
+$online=Get-Item "$artifact\Jaura-Setup-Online-$Arch.exe"
+$onlineHash=(Get-FileHash $online.FullName -Algorithm SHA256).Hash
+"$onlineHash  $($online.Name)" | Set-Content "$artifact\$($online.Name).sha256" -Encoding ASCII
+Write-Host "Jaura $Arch online installer: $([math]::Round($online.Length/1MB,2)) MiB (downloads the CEF archive during setup)"
 $setup=Get-Item "$artifact\Jaura-Setup-$Arch.exe"
 $hash=(Get-FileHash $setup.FullName -Algorithm SHA256).Hash
 "$hash  $($setup.Name)" | Set-Content "$artifact\$($setup.Name).sha256" -Encoding ASCII

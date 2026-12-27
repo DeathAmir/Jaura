@@ -48,5 +48,7 @@ def main():
     if not (root/"Release"/"libcef.dll").exists():raise RuntimeError("CEF runtime missing")
     (a.output/"cef-root.txt").write_text(str(root.resolve()),encoding="utf-8")
     (a.output/"cef-version.txt").write_text(version,encoding="utf-8")
+    with archive.open("rb") as stream:sha256=hashlib.file_digest(stream,"sha256").hexdigest()
+    (a.output/"cef-download.json").write_text(json.dumps({"url":BASE+urllib.parse.quote(name),"file":name,"folder":root.name,"sha256":sha256}),encoding="utf-8")
     print("CEF_ROOT="+str(root.resolve()))
 if __name__=="__main__":main()

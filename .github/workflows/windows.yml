@@ -38,6 +38,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Jaura-Setup-${{ matrix.arch }}
-          path: artifacts/Jaura-Setup-${{ matrix.arch }}.exe*
+          path: |
+            artifacts/Jaura-Setup-${{ matrix.arch }}.exe*
+            artifacts/Jaura-Setup-Online-${{ matrix.arch }}.exe*
           if-no-files-found: error
           compression-level: 0

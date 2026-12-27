@@ -18,6 +18,8 @@ Install Visual Studio 2022 with Desktop development with C++, CMake, Python 3.12
 .\tools\build.ps1 -Arch x86 -Jauc "C:\Jau\build\Release\jauc.exe"
 ```
 
+The build also creates a small online installer, `Jaura-Setup-Online-x64.exe` or `Jaura-Setup-Online-x86.exe`. It includes the application and bootstrap, downloads the exact official CEF archive at installation time, verifies its embedded SHA-256, and uses Windows tar.exe to extract it. The offline installer includes the runtime and requires no download. The online installer is for Windows 10/11 with tar.exe.
+
 The build selects a common stable CEF version for both architectures from the official CEF distribution index, verifies its published SHA-1 and size, stages release binaries, tests the Jau object and runs a real CEF smoke page before producing `artifacts/Jaura-Setup-x64.exe` or `Jaura-Setup-x86.exe`. To reproduce a particular engine build, use `-CefVersion` with the recorded version in `dist/<arch>/cef-version.txt`. Do not distribute unsigned development builds as trusted production binaries. A small app DLL does not imply a small offline CEF runtime; the CI records actual installer and installed sizes.
 
 ## Google search
