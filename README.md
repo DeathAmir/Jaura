@@ -1,6 +1,6 @@
 # Jaura
 
-Jaura is an experimental native Windows web browser built with Jau and Chromium Embedded Framework (libcef). The original Jau module in `src/policy.jau` is compiled ahead of time into a COFF object and linked into Jaura: it implements address/search routing, URL encoding classification, tab limits, tab switching and selection policy. The C++ layer is the CEF/Win32 ABI bridge; CEF renders actual web pages, rather than displaying a simulated browser. The browser chrome is native Win32 and the embedded new-tab interface uses original inline SVG graphics and HTML/CSS.
+Jaura is an experimental native Windows web browser built with Jau and Chromium Embedded Framework (libcef). The original Jau module in `src/policy.jau` is compiled ahead of time into a COFF object and linked into Jaura (x86 uses Jau assembly and MASM /safeseh to retain Windows SafeSEH validation): it implements address/search routing, URL encoding classification, tab limits, tab switching and selection policy. The C++ layer is the CEF/Win32 ABI bridge; CEF renders actual web pages, rather than displaying a simulated browser. The browser chrome is native Win32 and the embedded new-tab interface uses original inline SVG graphics and HTML/CSS.
 
 - Tabs, back/forward, refresh/stop, home, editable address bar, keyboard shortcuts, popup-to-tab routing and download save dialogs.
 - Google search from the address bar and home page.

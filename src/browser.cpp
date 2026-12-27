@@ -25,7 +25,7 @@
 namespace {
 constexpr COLORREF BG=RGB(15,23,31), PANEL=RGB(25,38,47), LINE=RGB(40,56,66),
     TEXT=RGB(232,241,244), MUTED=RGB(151,170,181), ACCENT=RGB(112,223,198);
-constexpr int ID_BACK=101,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE;
+enum : int {ID_BACK=101,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE};
 constexpr UINT WM_NEW_TAB=WM_APP+1;
 std::string data_page(const std::string& content) {
     return "data:text/html;base64,"+CefBase64Encode(content.data(),content.size()).ToString();

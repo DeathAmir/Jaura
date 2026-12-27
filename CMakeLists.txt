@@ -34,10 +34,23 @@ set(GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${GENERATED}")
 set(JAU_OBJ "${GENERATED}/jau_policy.obj")
 set(JAU_HEADER "${GENERATED}/jau_policy.h")
-add_custom_command(OUTPUT "${JAU_OBJ}" "${JAU_HEADER}"
-  COMMAND "${JAUC_EXECUTABLE}" header "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --target "${JAU_TARGET}" -o "${JAU_HEADER}"
-  COMMAND "${JAUC_EXECUTABLE}" obj "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --target "${JAU_TARGET}" -O2 -o "${JAU_OBJ}"
-  DEPENDS src/policy.jau "${JAUC_EXECUTABLE}" VERBATIM)
+if(PROJECT_ARCH STREQUAL "x86")
+  # Jau's original COFF writer does not yet emit SafeSEH feature metadata.
+  # Assemble its restricted, handler-free x86 output with MSVC MASM /safeseh,
+  # preserving the linker's protection instead of disabling it.
+  enable_language(ASM_MASM)
+  add_custom_command(OUTPUT "${JAU_OBJ}" "${JAU_HEADER}"
+    COMMAND "${JAUC_EXECUTABLE}" header "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --target "${JAU_TARGET}" -o "${JAU_HEADER}"
+    COMMAND "${JAUC_EXECUTABLE}" asm "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --library --target "${JAU_TARGET}" -O2 -o "${GENERATED}/jau_policy.s"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/jau_masm.py" "${GENERATED}/jau_policy.s" "${GENERATED}/jau_policy.asm"
+    COMMAND "${CMAKE_ASM_MASM_COMPILER}" /nologo /c /coff /safeseh "/Fo${JAU_OBJ}" "${GENERATED}/jau_policy.asm"
+    DEPENDS src/policy.jau tools/jau_masm.py "${JAUC_EXECUTABLE}" VERBATIM)
+else()
+  add_custom_command(OUTPUT "${JAU_OBJ}" "${JAU_HEADER}"
+    COMMAND "${JAUC_EXECUTABLE}" header "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --target "${JAU_TARGET}" -o "${JAU_HEADER}"
+    COMMAND "${JAUC_EXECUTABLE}" obj "${CMAKE_CURRENT_SOURCE_DIR}/src/policy.jau" --target "${JAU_TARGET}" -O2 -o "${JAU_OBJ}"
+    DEPENDS src/policy.jau "${JAUC_EXECUTABLE}" VERBATIM)
+endif()
 add_custom_target(jau_policy DEPENDS "${JAU_OBJ}" "${JAU_HEADER}")
 set_source_files_properties("${JAU_OBJ}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
 add_custom_command(OUTPUT "${GENERATED}/home_html.h"
