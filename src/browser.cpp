@@ -237,7 +237,7 @@ private:IMPLEMENT_REFCOUNTING(AccountRequest);
 
 class Shell {
     HINSTANCE instance_; HWND window_=nullptr, content_=nullptr, chrome_host_=nullptr, dev_host_=nullptr;
-    CefRefPtr<CefBrowser> dev_browser_;int dev_owner_=-1;bool dev_opening_=false;std::chrono::steady_clock::time_point dev_deadline_;
+    CefRefPtr<CefBrowser> dev_browser_;int dev_owner_=-1;bool dev_opening_=false;std::chrono::steady_clock::time_point dev_deadline_,ignore_dev_close_until_{};
     bool sync_dirty_=true,history_dirty_=false,downloads_dirty_=false,first_setup_=false;
     size_t pending_tabs_=0,pending_private_=0;
     std::string account_session_,account_poll_,account_status_;CefRefPtr<CefDictionaryValue> account_profile_;CefRefPtr<CefURLRequest> account_request_;unsigned account_epoch_=0;
@@ -325,7 +325,13 @@ class Shell {
             bool owned=host&&(host==chrome_host_||host==dev_host_||std::any_of(tabs_.begin(),tabs_.end(),[host](const Tab& t){return t.host==host;}));
             if(owned&&IsWindow(host)){trace("destroy browser host");DestroyWindow(host);}return 0;}
         case WM_FINISH_CLOSE:if(shutting_&&tabs_.empty()&&!chrome_&&!dev_host_&&!pending_tabs_)DestroyWindow(window_);return 0;
-        case WM_CLOSE:shutdown();return 0;
+        case WM_SYSCOMMAND:if((p&0xfff0)==SC_CLOSE){if(!shutting_&&std::chrono::steady_clock::now()<ignore_dev_close_until_&&!(GetKeyState(VK_MENU)&0x8000)){trace("ignored DevTools close system notification");return 0;}shutdown();return 0;}return DefWindowProcW(window_,m,p,l);
+        case WM_CLOSE:
+            // Chrome-style DevTools may post a second WM_CLOSE to the shared
+            // top-level HWND even after its dedicated child host is gone.
+            // HTML Exit and user SC_CLOSE (Alt+F4) take the explicit path above.
+            if(!shutting_&&std::chrono::steady_clock::now()<ignore_dev_close_until_){trace("ignored DevTools top-level close notification");return 0;}
+            trace("top-level close");shutdown();return 0;
         case WM_DESTROY:{KillTimer(window_,1);KillTimer(window_,2);KillTimer(window_,3);
             MSG queued{};while(PeekMessageW(&queued,window_,WM_ACTION,WM_ACTION,PM_REMOVE))
                 delete reinterpret_cast<std::function<void()>*>(queued.lParam);
@@ -553,7 +559,7 @@ public:
         if(shutting_||dev_owner_==-1)close_devtools();else{layout();sync();}}
     void close_devtools(){
         if(!dev_host_)return;
-        dev_owner_=-1;
+        dev_owner_=-1;ignore_dev_close_until_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
         // The DevTools frontend is Chrome-style (even for an Alloy web tab).
         // Its normal CloseBrowser path sends WM_CLOSE to the shared top-level.
         // Tear down the dedicated native child host instead, then wait for
@@ -563,7 +569,7 @@ public:
         if(dev_browser_){PostMessageW(window_,WM_CLOSE_HOST,0,reinterpret_cast<LPARAM>(dev_host_));}
         else dev_closed();
     }
-    void dev_closed(){trace("docked developer tools closed");auto host=dev_host_;dev_host_=nullptr;dev_browser_=nullptr;dev_owner_=-1;dev_opening_=false;
+    void dev_closed(){ignore_dev_close_until_=std::chrono::steady_clock::now()+std::chrono::seconds(3);trace("docked developer tools closed");auto host=dev_host_;dev_host_=nullptr;dev_browser_=nullptr;dev_owner_=-1;dev_opening_=false;
         if(host&&IsWindow(host))PostMessageW(host,WM_CLOSE,0,0);
         if(shutting_&&tabs_.empty()&&!chrome_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);else{layout();sync();}}
     bool shortcut(int key,bool ctrl,bool shift){
