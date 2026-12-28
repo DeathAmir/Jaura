@@ -82,7 +82,7 @@ public:
     void OnLoadingStateChange(CefRefPtr<CefBrowser>,bool,bool,bool) override;
     bool OnPreKeyEvent(CefRefPtr<CefBrowser>,const CefKeyEvent&,CefEventHandle,bool*) override;
     bool OnBeforePopup(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int,const CefString&,const CefString&,
-        WindowOpenDisposition,bool,const CefPopupFeatures&,CefWindowInfo&,CefRefPtr<CefClient>&,
+        cef_window_open_disposition_t,bool,const CefPopupFeatures&,CefWindowInfo&,CefRefPtr<CefClient>&,
         CefBrowserSettings&,CefRefPtr<CefDictionaryValue>&,bool*) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser>,CefRefPtr<CefDownloadItem>,const CefString&,
                           CefRefPtr<CefBeforeDownloadCallback> cb) override {
@@ -190,10 +190,10 @@ class Shell {
         for(int i=7;i<10;++i)MoveWindow(buttons_[i],width_-px(138)+px(46)*(i-7),0,px(46),px(42),TRUE);
         MoveWindow(buttons_[10],width_-px(184),0,px(46),px(42),TRUE);
         auto r=content_rect();
-        SetWindowPos(content_,HWND_BOTTOM,r.left,r.top,std::max(0,r.right-r.left),std::max(0,r.bottom-r.top),SWP_NOACTIVATE);
+        SetWindowPos(content_,HWND_BOTTOM,r.left,r.top,std::max(0L,r.right-r.left),std::max(0L,r.bottom-r.top),SWP_NOACTIVATE);
         for(size_t i=0;i<tabs_.size();++i){
             HWND child=tabs_[i].browser->GetHost()->GetWindowHandle();
-            if(child){SetWindowPos(child,nullptr,0,0,std::max(0,r.right-r.left),std::max(0,r.bottom-r.top),SWP_NOACTIVATE|SWP_NOZORDER);
+            if(child){SetWindowPos(child,nullptr,0,0,std::max(0L,r.right-r.left),std::max(0L,r.bottom-r.top),SWP_NOACTIVATE|SWP_NOZORDER);
                 ShowWindow(child,i==active_?SW_SHOWNA:SW_HIDE);}
         }
         InvalidateRect(window_,nullptr,FALSE);
@@ -363,7 +363,7 @@ public:
             auto subject=cert->GetSubject(),issuer=cert->GetIssuer();
             if(subject)msg+=L"\nCertificate subject: "+subject->GetDisplayName().ToWString();
             if(issuer){msg+=L"\nIssued by: "+issuer->GetDisplayName().ToWString();auto country=issuer->GetCountryName().ToWString();if(!country.empty())msg+=L" ("+country+L")";}
-            auto expires=cert->GetValidExpiry().GetTimeT();if(expires){std::tm tm{};if(gmtime_s(&tm,&expires)==0){wchar_t date[40]{};wcsftime(date,40,L"%Y-%m-%d %H:%M UTC",&tm);msg+=L"\nCertificate expires: ";msg+=date;}}
+            CefTime expiry;cef_time_from_basetime(cert->GetValidExpiry(),&expiry);auto expires=expiry.GetTimeT();if(expires){std::tm tm{};if(gmtime_s(&tm,&expires)==0){wchar_t date[40]{};wcsftime(date,40,L"%Y-%m-%d %H:%M UTC",&tm);msg+=L"\nCertificate expires: ";msg+=date;}}
         }
         msg+=L"\n\nTLS does not establish that a site is trustworthy, where it is hosted, or when the domain registration expires.";
         MessageBoxW(window_,msg.c_str(),L"Jaura · Site information",MB_OK|(t->trust==jaura::Trust::Secure?MB_ICONINFORMATION:MB_ICONWARNING));
@@ -380,7 +380,7 @@ public:
     bool add(const std::string& url){
         if(shutting_||!jau_fn_open_tab_allowed(static_cast<intptr_t>(tabs_.size()),sizeof(void*))){
             if(!shutting_)MessageBeep(MB_ICONWARNING);return false;}
-        auto r=content_rect();CefWindowInfo info;info.SetAsChild(content_,CefRect(0,0,std::max(1,r.right-r.left),std::max(1,r.bottom-r.top)));
+        auto r=content_rect();CefWindowInfo info;info.SetAsChild(content_,CefRect(0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top)));
         info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefBrowserSettings settings;CefRefPtr<Client> client(new Client);
         auto browser=CefBrowserHost::CreateBrowserSync(info,client,url,settings,nullptr,nullptr);
@@ -593,7 +593,7 @@ void Client::OnLoadingStateChange(CefRefPtr<CefBrowser> b,bool loading,bool,bool
 bool Client::OnPreKeyEvent(CefRefPtr<CefBrowser>,const CefKeyEvent& e,CefEventHandle,bool*){
     return shell&&e.type==KEYEVENT_RAWKEYDOWN&&shell->shortcut(e.windows_key_code,(e.modifiers&EVENTFLAG_CONTROL_DOWN)!=0,(e.modifiers&EVENTFLAG_SHIFT_DOWN)!=0);
 }
-bool Client::OnBeforePopup(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int,const CefString& url,const CefString&,WindowOpenDisposition,bool gesture,const CefPopupFeatures&,CefWindowInfo&,CefRefPtr<CefClient>&,CefBrowserSettings&,CefRefPtr<CefDictionaryValue>&,bool*){
+bool Client::OnBeforePopup(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int,const CefString& url,const CefString&,cef_window_open_disposition_t,bool gesture,const CefPopupFeatures&,CefWindowInfo&,CefRefPtr<CefClient>&,CefBrowserSettings&,CefRefPtr<CefDictionaryValue>&,bool*){
     if(shell&&gesture&&jaura::web_url(url.ToString())){
         auto copy=std::make_unique<std::string>(url.ToString());if(PostMessageW(shell->hwnd(),WM_NEW_TAB,0,reinterpret_cast<LPARAM>(copy.get())))copy.release();
     }
