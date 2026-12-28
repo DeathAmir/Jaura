@@ -1,6 +1,6 @@
 # Jaura
 
-Jaura is an experimental native Windows web browser built with Jau and Chromium Embedded Framework (libcef). The original Jau module in `src/policy.jau` is compiled ahead of time into a COFF object and linked into Jaura (x86 uses Jau assembly and MASM /safeseh to retain Windows SafeSEH validation): it implements address/search routing, URL encoding classification, tab limits, tab switching and selection policy. The C++ layer is the CEF/Win32 ABI bridge; CEF renders actual web pages, rather than displaying a simulated browser. The browser chrome is native Win32 and the embedded new-tab interface uses original inline SVG graphics and HTML/CSS.
+Jaura is an experimental native Windows web browser built with Jau and Chromium Embedded Framework (libcef). The original Jau module in `src/policy.jau` is compiled ahead of time into a COFF object and linked into Jaura (x86 uses Jau assembly and MASM /safeseh to retain Windows SafeSEH validation): it implements address/search routing, URL encoding classification, tab limits, tab switching and selection policy. The C++ layer is the CEF/Win32 ABI bridge; CEF renders actual web pages, rather than displaying a simulated browser. The browser chrome and new-tab interface use isolated embedded HTML/CSS with original Lucide SVG artwork.
 
 - Tabs, back/forward, refresh/stop, home, editable address bar, keyboard shortcuts, popup-to-tab routing and download save dialogs.
 - Google search from the address bar and home page.
@@ -34,13 +34,13 @@ This is an early browser, not a fully hardened or audited Chrome replacement. It
 
 ### Browser chrome and site security
 
-- Jaura hosts the sandboxed CEF view in a separate clipped native viewport; the address field and toolbar remain native Windows controls.
+- Jaura hosts the sandboxed CEF view in a separate clipped native viewport; the address field and toolbar are rendered in a separate trusted HTML browser.
 - Search results use the configured Google Programmable Search API; otherwise searches open Google directly. API credentials are never placed in the generated page.
 - The shield uses Chromium's committed certificate and mixed-content state. Click it for the domain, issuer, and certificate expiry when available. It cannot determine registration expiry, a site's reputation, or the physical location of a server from TLS.
 - Certificate errors are always blocked; DNS, offline, timeout, TLS and other network failures have their own explanation and retry link. Real HTTP server error responses are preserved.
 - Jaura asks for permissions surfaced by CEF for the active HTTPS tab, identifies the requesting origin, and denies unknown/background requests. Chromium and OS restrictions still apply.
 - Jaura.exe is explicitly used for subprocesses. Unsigned CEF bootstrap binaries receive Jaura version metadata; signed originals are left unchanged to preserve their signatures. The update includes only Jaura binaries and fonts, and accepts a matching original bootstrap.
-- Run the Windows build with `-Diagnostics` for the renderer smoke diagnostic. Native UI interaction, certificate validation, and permissions also need runtime checks on Windows.
+- Run the Windows build with `-Diagnostics` for the renderer smoke diagnostic. The diagnostic checks HTML UI interaction; real-world certificate validation and permissions also need runtime checks on Windows.
 
 ### History, downloads and privacy
 
@@ -50,3 +50,9 @@ This is an early browser, not a fully hardened or audited Chrome replacement. It
 - Private tabs share a separate CEF request context with an empty cache path, and their history and download records are never written to disk by Jaura. The in-memory private context and records are discarded after the last private tab closes. Explicitly saved download files remain. Private mode does not hide activity from websites, networks, or the operating system.
 - Embedded SVGs are the original Lucide 0.456.0 icons (ISC license included with the installer), not hotlinked resources.
 - Windows Actions publishes three distinct artifacts per architecture: Jaura-Setup-Offline, Jaura-Setup-Online, and Jaura-Update.
+
+### HTML browser chrome
+
+Jaura now uses an isolated, memory-only CEF browser for its full HTML toolbar, tab strip, address field, menu, TLS certificate inspector, history, downloads, cookies, permission prompts and download confirmation. Only that browser receives the native V8 bridge and its client rejects navigation outside the embedded document; regular web tabs have no privileged bridge. The real page view remains a separate sandboxed CEF browser. All toolbar buttons and page shortcuts invoke browser-process commands. Download confirmation saves to a unique file in Downloads or offers the system Save As dialog for choosing a location.
+
+Windows CI runs a best-effort GUI diagnostic that clicks the actual HTML address form, home, add-tab, history, downloads, security and close-tab controls and records a marker only after their state changes are observed through the bridge. Hosted Windows runner limitations may prevent GUI diagnostics; the build log distinguishes this from compile/test success.

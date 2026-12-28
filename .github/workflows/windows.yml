@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $jauc = (Resolve-Path .deps/jau-build/Release/jauc.exe).Path
-          ./tools/build.ps1 -Arch ${{ matrix.arch }} -Jauc $jauc
+          ./tools/build.ps1 -Arch ${{ matrix.arch }} -Jauc $jauc -Diagnostics
       - uses: actions/upload-artifact@v4
         with:
           name: Jaura-Setup-Offline-${{ matrix.arch }}
