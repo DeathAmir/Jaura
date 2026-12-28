@@ -546,16 +546,24 @@ public:
         if(!dev_host_)return;
         dev_owner_=t->browser->GetIdentifier();dev_opening_=true;dev_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(10);layout();
         CefWindowInfo info;info.SetAsChild(dev_host_,CefRect(0,0,std::max(1,dev_width()),std::max(1,height_-chrome_height())));
-        info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
+        info.runtime_style=CEF_RUNTIME_STYLE_CHROME;
         CefBrowserSettings settings;t->browser->GetHost()->ShowDevTools(info,new DevClient,settings,point);sync();
     }
-    void dev_created(CefRefPtr<CefBrowser> browser){dev_browser_=browser;dev_opening_=false;if(shutting_||dev_owner_==-1||!dev_host_)browser->GetHost()->CloseBrowser(true);else{layout();sync();}}
-    void close_devtools(){if(!dev_host_)return;int owner=dev_owner_;dev_owner_=-1;
-        if(dev_browser_){dev_browser_->GetHost()->CloseBrowser(true);return;}
-        if(auto* t=find(owner))t->browser->GetHost()->CloseDevTools();
-        if(!dev_opening_)dev_closed();
+    void dev_created(CefRefPtr<CefBrowser> browser){dev_browser_=browser;dev_opening_=false;trace("docked developer tools created");
+        if(shutting_||dev_owner_==-1)close_devtools();else{layout();sync();}}
+    void close_devtools(){
+        if(!dev_host_)return;
+        dev_owner_=-1;
+        // The DevTools frontend is Chrome-style (even for an Alloy web tab).
+        // Its normal CloseBrowser path sends WM_CLOSE to the shared top-level.
+        // Tear down the dedicated native child host instead, then wait for
+        // OnBeforeClose to release the CEF browser and restore the viewport.
+        if(dev_opening_)return;
+        trace("close docked developer tools host");
+        if(dev_browser_){PostMessageW(window_,WM_CLOSE_HOST,0,reinterpret_cast<LPARAM>(dev_host_));}
+        else dev_closed();
     }
-    void dev_closed(){auto host=dev_host_;dev_host_=nullptr;dev_browser_=nullptr;dev_owner_=-1;dev_opening_=false;
+    void dev_closed(){trace("docked developer tools closed");auto host=dev_host_;dev_host_=nullptr;dev_browser_=nullptr;dev_owner_=-1;dev_opening_=false;
         if(host&&IsWindow(host))PostMessageW(host,WM_CLOSE,0,0);
         if(shutting_&&tabs_.empty()&&!chrome_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);else{layout();sync();}}
     bool shortcut(int key,bool ctrl,bool shift){
@@ -624,7 +632,7 @@ public:
         if(!t->private_mode){jaura::remember_visit(visits_,{jaura::google(query),query,now()},false);save_history();}
         t->search_page=data_page(page);load(*t,t->search_page);
     }
-    void close_current(){if(auto* t=current()){if(t->closing)return;cancel(*t);t->browser->GetHost()->CloseBrowser(false);}}
+    void close_current(){if(auto* t=current()){if(t->closing)return;if(dev_owner_==t->browser->GetIdentifier())close_devtools();cancel(*t);t->browser->GetHost()->CloseBrowser(false);}}
     void closed(int id){
         trace("content closed: "+std::to_string(id));
         auto it=std::find_if(tabs_.begin(),tabs_.end(),[&](const Tab& t){return t.browser->GetIdentifier()==id;});
@@ -649,7 +657,7 @@ public:
     void close_chrome(){if(chrome_&&!chrome_closing_){chrome_closing_=true;chrome_->GetHost()->CloseBrowser(true);}else if(!chrome_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);}
     void address(int id,const std::string& value){if(auto* t=find(id)){
         t->url=value;t->pending_url=value;
-        if(internal(t->browser)&&t->browser->GetHost()->HasDevTools())t->browser->GetHost()->CloseDevTools();
+        if(internal(t->browser)&&dev_owner_==id)close_devtools();
         if(t==current())sync();
     }}
     bool before_browse(int id,const std::string& url,bool gesture){
@@ -909,7 +917,7 @@ public:
         if(cmd=="exit"){shutdown();return;}
         if(cmd=="drag"){if(GetKeyState(VK_LBUTTON)&0x8000){ReleaseCapture();POINT pt{};GetCursorPos(&pt);SendMessageW(window_,WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(pt.x,pt.y));}return;}
         if(cmd=="activate"||cmd=="close-tab"){
-            for(size_t i=0;i<tabs_.size();++i)if(static_cast<uint64_t>(tabs_[i].browser->GetIdentifier())==id){if(cmd=="activate")activate(i);else{auto& tab=tabs_[i];if(permission_tab_==tab.browser->GetIdentifier())dismiss();cancel(tab);tab.browser->GetHost()->CloseBrowser(false);}break;}return;
+            for(size_t i=0;i<tabs_.size();++i)if(static_cast<uint64_t>(tabs_[i].browser->GetIdentifier())==id){if(cmd=="activate")activate(i);else{auto& tab=tabs_[i];if(permission_tab_==tab.browser->GetIdentifier())dismiss();if(dev_owner_==tab.browser->GetIdentifier())close_devtools();cancel(tab);tab.browser->GetHost()->CloseBrowser(false);}break;}return;
         }
         if(cmd=="add"||cmd=="private"){bool priv=cmd=="private"||(current()&&current()->private_mode);if(add(priv?private_home_url():home_url(),priv))focus_address();return;}
         if(cmd=="history"||cmd=="downloads"||cmd=="downloads-quick"||cmd=="cookies"||cmd=="menu"||cmd=="security"||cmd=="language"||cmd=="account"){open_panel(cmd);return;}
