@@ -89,12 +89,14 @@ public:
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override{return this;}
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override{return this;}
     bool OnBeforeBrowse(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame> frame,CefRefPtr<CefRequest> request,bool,bool) override{
-        return !frame->IsMain()||request->GetURL().ToString()!=chrome_url();
+        auto url=request->GetURL().ToString();
+        return !frame->IsMain()||(url!=chrome_url()&&url!="about:blank");
     }
     bool OnBeforePopup(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int,const CefString&,const CefString&,
         cef_window_open_disposition_t,bool,const CefPopupFeatures&,CefWindowInfo&,CefRefPtr<CefClient>&,
         CefBrowserSettings&,CefRefPtr<CefDictionaryValue>&,bool*) override{return true;}
     void OnBeforeContextMenu(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,CefRefPtr<CefMenuModel> model) override{model->Clear();}
+    void OnAfterCreated(CefRefPtr<CefBrowser>) override;
     void OnLoadEnd(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int) override;
     void OnBeforeClose(CefRefPtr<CefBrowser>) override;
     bool OnPreKeyEvent(CefRefPtr<CefBrowser>,const CefKeyEvent&,CefEventHandle,bool*) override;
@@ -249,9 +251,9 @@ class Shell {
         case WM_ERASEBKGND:return 1;
         case WM_PAINT:{PAINTSTRUCT ps;auto dc=BeginPaint(window_,&ps);fill(dc,ps.rcPaint,BG);EndPaint(window_,&ps);return 0;}
         case WM_ACTION:{std::unique_ptr<std::function<void()>> action(reinterpret_cast<std::function<void()>*>(l));if(!shutting_)(*action)();return 0;}
-        case WM_NEW_TAB:{std::unique_ptr<std::string> url(reinterpret_cast<std::string*>(l));if(!shutting_){add(*url,p!=0);maybe_smoke();}return 0;}
+        case WM_NEW_TAB:{std::unique_ptr<std::string> url(reinterpret_cast<std::string*>(l));if(!shutting_){trace("create content tab");add(*url,p!=0);trace("content tab created");maybe_smoke();}return 0;}
         case WM_TIMER:
-            if(p==1&&smoke_){KillTimer(window_,1);shutdown();}else if(p==2){
+            if(p==1&&smoke_){trace("smoke deadline");KillTimer(window_,1);shutdown();}else if(p==2){
                 if(prompt_callback_&&std::chrono::steady_clock::now()>=prompt_deadline_)dismiss();
                 sync();
             }return 0;
@@ -268,7 +270,9 @@ class Shell {
 public:
     Shell(HINSTANCE inst,bool smoke,std::string smoke_file):instance_(inst),smoke_(smoke),smoke_file_(std::move(smoke_file)){}
     ~Shell()=default;
+    void trace(const std::string& line){if(smoke_){std::ofstream f(std::filesystem::path(wide(smoke_file_+".trace")),std::ios::app);f<<line<<"\n";}}
     bool init(){
+        trace("native window initialization");
         wchar_t exe[32768]{}; GetModuleFileNameW(nullptr,exe,32768);
         auto fontPath=std::filesystem::path(exe).parent_path()/L"Vazirmatn-Bold.ttf";
         AddFontResourceExW(fontPath.c_str(),FR_PRIVATE,nullptr);
@@ -288,13 +292,22 @@ public:
         chrome_info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefBrowserSettings chrome_settings;chrome_settings.background_color=0xffffffff;
         auto extra=CefDictionaryValue::Create();extra->SetBool("jaura_trusted_chrome",true);
-        chrome_=CefBrowserHost::CreateBrowserSync(chrome_info,new ChromeClient,chrome_url(),chrome_settings,extra,chrome_context_);
-        if(!chrome_)return false;
+        trace("schedule HTML chrome creation");
+        // OnContextInitialized runs before CefRunMessageLoop. Use asynchronous
+        // creation so Chromium's renderer handshake cannot block the UI pump.
+        if(!CefBrowserHost::CreateBrowser(chrome_info,new ChromeClient,chrome_url(),chrome_settings,extra,chrome_context_))return false;
         layout();SetTimer(window_,2,500,nullptr);
-        auto initial=std::make_unique<std::string>(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url());
-        if(!PostMessageW(window_,WM_NEW_TAB,0,reinterpret_cast<LPARAM>(initial.get())))return false;initial.release();
-        if(smoke_)SetTimer(window_,1,25000,nullptr);
+        if(smoke_)SetTimer(window_,1,30000,nullptr);
         return true;
+    }
+    void chrome_created(CefRefPtr<CefBrowser> browser){
+        trace("HTML chrome browser created");
+        chrome_=browser;
+        if(shutting_){close_chrome();return;}
+        layout();
+        auto initial=std::make_unique<std::string>(smoke_?data_page("<title>Jaura smoke</title><h1>CEF works</h1>"):home_url());
+        if(PostMessageW(window_,WM_NEW_TAB,0,reinterpret_cast<LPARAM>(initial.get())))initial.release();
+        else shutdown();
     }
     HWND hwnd()const{return window_;}
     Tab* current(){return active_<tabs_.size()?&tabs_[active_]:nullptr;}
@@ -397,8 +410,8 @@ public:
         auto v=CefValue::Create();v->SetDictionary(d);auto json=CefWriteJSON(v,JSON_WRITER_DEFAULT).ToString();
         if(json!=last_state_){last_state_=json;chrome_js("window.jauraRender&&window.jauraRender("+json+");");}
     }
-    void chrome_ready(){if(!chrome_ready_){chrome_ready_=true;last_state_.clear();}sync();maybe_smoke();}
-    void maybe_smoke(){if(smoke_&&chrome_ready_&&current()&&!smoke_started_){smoke_started_=true;chrome_js("window.jauraSmoke&&window.jauraSmoke();");}}
+    void chrome_ready(){if(!chrome_ready_){trace("HTML chrome document ready");chrome_ready_=true;last_state_.clear();}sync();maybe_smoke();}
+    void maybe_smoke(){if(smoke_&&chrome_ready_&&current()&&!smoke_started_){smoke_started_=true;trace("HTML DOM smoke started");chrome_js("window.jauraSmoke&&window.jauraSmoke();");}}
     void smoke_complete(){if(!smoke_||!smoke_started_||tabs_.size()!=1)return;
         smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: address, home, add, history, downloads, security and close passed\n";f.close();shutdown();}
     void chrome_closed(){chrome_=nullptr;chrome_context_=nullptr;chrome_ready_=false;
@@ -709,6 +722,7 @@ public:
     void open_manager(int kind){open_panel(kind==ID_HISTORY?"history":"downloads");}
     void chrome_command(const std::string& cmd,const std::string& value,uint64_t id){
         if(shutting_)return;
+        trace("HTML command: "+cmd);
         if(cmd=="ready"){last_state_.clear();chrome_ready();return;}if(cmd=="smoke-complete"){smoke_complete();return;}
         if(cmd=="respond"){if(prompt_callback_){download_choose_=panel_=="download-save"&&value=="choose";respond(value=="yes"||download_choose_);}return;}if(cmd=="dismiss"){dismiss();return;}
         if(cmd=="minimize"){ShowWindow(window_,SW_MINIMIZE);return;}if(cmd=="maximize"){ShowWindow(window_,IsZoomed(window_)?SW_RESTORE:SW_MAXIMIZE);return;}
@@ -759,6 +773,7 @@ public:
     }
     void loading(int id,bool value){if(auto* t=find(id)){t->loading=value;if(!value)t->pending_url=t->url;sync();}}
 };
+void ChromeClient::OnAfterCreated(CefRefPtr<CefBrowser> b){if(shell)shell->chrome_created(b);}
 void ChromeClient::OnLoadEnd(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,int){
     if(shell&&f->IsMain())shell->post([b]{if(shell&&shell->trusted_chrome(b))shell->chrome_ready();});
 }

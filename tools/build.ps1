@@ -38,12 +38,13 @@ foreach($file in @("Jaura.exe","Jaura.dll","libcef.dll","chrome_elf.dll","resour
 if($LASTEXITCODE){throw "Could not apply sandbox ACL"}
 if($Diagnostics){
  $marker=Join-Path $build "smoke.txt"
- Remove-Item $marker,"$marker.log" -ErrorAction SilentlyContinue
+ Remove-Item $marker,"$marker.log","$marker.trace" -ErrorAction SilentlyContinue
  try {
   $process=Start-Process "$stage\Jaura.exe" -ArgumentList "--jaura-smoke=`"$marker`"" -PassThru
-  if(!$process.WaitForExit(35000)){& taskkill /PID $process.Id /T /F | Out-Null; Write-Warning "CEF startup did not exit within 35 seconds"}
+  if(!$process.WaitForExit(45000)){& taskkill /PID $process.Id /T /F | Out-Null; Write-Warning "CEF startup did not exit within 45 seconds"}
   else {Write-Host "CEF exit code: $($process.ExitCode)"}
   if(Test-Path $marker){Get-Content $marker}else{Write-Warning "HTML chrome interaction marker missing"}
+  if(Test-Path "$marker.trace"){Get-Content "$marker.trace"}
   if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100}
   if($env:GITHUB_STEP_SUMMARY){if(Test-Path $marker){"| HTML chrome $Arch | PASS: DOM actions |" | Add-Content $env:GITHUB_STEP_SUMMARY}else{"| HTML chrome $Arch | NOT VERIFIED: marker missing |" | Add-Content $env:GITHUB_STEP_SUMMARY}}
  } catch {Write-Warning "CEF diagnostic: $_"}
