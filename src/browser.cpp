@@ -283,7 +283,7 @@ class Shell {
         auto r=content_rect();int ch=panel_.empty()?std::min(height_,chrome_height()):height_;
         SetWindowPos(content_,HWND_BOTTOM,r.left,r.top,std::max(0L,r.right-r.left),std::max(0L,r.bottom-r.top),SWP_NOACTIVATE);
         ShowWindow(content_,SW_SHOWNA);if(smoke_&&!panel_.empty()&&!IsWindowVisible(content_))smoke_overlay_ok_=false;
-        if(dev_host_){SetWindowPos(dev_host_,HWND_TOP,r.right,r.top,dev_width(),std::max(1,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);if(dev_browser_){auto child=dev_browser_->GetHost()->GetWindowHandle();if(child&&child!=dev_host_)SetWindowPos(child,HWND_TOP,0,0,dev_width(),std::max(1,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);}}
+        if(dev_host_){SetWindowPos(dev_host_,HWND_TOP,r.right,r.top,dev_width(),std::max(1L,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);if(dev_browser_){auto child=dev_browser_->GetHost()->GetWindowHandle();if(child&&child!=dev_host_)SetWindowPos(child,HWND_TOP,0,0,dev_width(),std::max(1L,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);}}
         SetWindowPos(chrome_host_,HWND_TOP,0,0,std::max(1,width_),std::max(1,ch),SWP_NOACTIVATE|SWP_SHOWWINDOW);
         if(chrome_){auto child=chrome_->GetHost()->GetWindowHandle();if(child&&child!=chrome_host_&&child!=window_)
             SetWindowPos(child,HWND_TOP,0,0,std::max(1,width_),std::max(1,ch),SWP_NOACTIVATE|SWP_SHOWWINDOW);}
