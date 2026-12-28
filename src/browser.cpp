@@ -2,6 +2,9 @@
 #define NOMINMAX
 #include <windows.h>
 #include <wincrypt.h>
+#include <winhttp.h>
+#include <atomic>
+#include <thread>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <cstdlib>
@@ -224,23 +227,62 @@ public:
     void OnBeforeClose(CefRefPtr<CefBrowser>) override;
 private:IMPLEMENT_REFCOUNTING(DevClient);
 };
-class AccountRequest final:public CefURLRequestClient {
-    std::function<void(int,CefRefPtr<CefDictionaryValue>)> done_;
-    std::string body_;
+// Account API is independent of Chromium proxies and untrusted web origins.
+class AccountRequest final {
+    std::shared_ptr<std::atomic_bool> cancelled_=std::make_shared<std::atomic_bool>(false);
 public:
-    explicit AccountRequest(std::function<void(int,CefRefPtr<CefDictionaryValue>)> done):done_(std::move(done)){}
-    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override{
-        auto response=request->GetResponse();int code=response&&request->GetRequestStatus()==UR_SUCCESS?response->GetStatus():static_cast<int>(request->GetRequestError());
-        auto json=CefParseJSON(body_,JSON_PARSER_RFC);
-        done_(code,json&&json->GetType()==VTYPE_DICTIONARY?json->GetDictionary():nullptr);
+    using Result=std::function<void(int,std::string)>;
+    void Cancel(){cancelled_->store(true);}
+    void Start(HWND window,std::string route,std::string json,std::string bearer,Result done){
+        auto cancelled=cancelled_;
+        std::thread([window,route=std::move(route),json=std::move(json),bearer=std::move(bearer),
+                     done=std::move(done),cancelled]() mutable {
+            int status=0;std::string body;
+            auto close=[](HINTERNET handle){if(handle)WinHttpCloseHandle(handle);};
+            HINTERNET session=WinHttpOpen(L"Jaura Account/2",WINHTTP_ACCESS_TYPE_NO_PROXY,
+                                          WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+            HINTERNET connection=nullptr,request=nullptr;
+            if(session){
+                WinHttpSetTimeouts(session,6000,6000,12000,12000);
+                connection=WinHttpConnect(session,L"irautox.ir",5676,0);
+                if(connection){
+                    std::wstring path=L"/v1/"+CefString(route).ToWString();
+                    request=WinHttpOpenRequest(connection,L"POST",path.c_str(),nullptr,
+                                               WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                               WINHTTP_FLAG_SECURE);
+                    if(request){
+                        // No security flags override certificate validation.
+                        std::wstring headers=L"Content-Type: application/json\r\nAccept: application/json\r\n";
+                        if(!bearer.empty())headers+=L"Authorization: Bearer "+CefString(bearer).ToWString()+L"\r\n";
+                        if(!cancelled->load()&&WinHttpSendRequest(request,headers.c_str(),static_cast<DWORD>(-1L),
+                             json.data(),static_cast<DWORD>(json.size()),static_cast<DWORD>(json.size()),0)
+                             &&WinHttpReceiveResponse(request,nullptr)){
+                            DWORD code=0,size=sizeof(code);
+                            if(WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+                                                   WINHTTP_HEADER_NAME_BY_INDEX,&code,&size,WINHTTP_NO_HEADER_INDEX)){
+                                status=static_cast<int>(code);
+                                for(;;){
+                                    DWORD available=0;
+                                    if(cancelled->load()||!WinHttpQueryDataAvailable(request,&available)){status=0;break;}
+                                    if(!available)break;
+                                    if(available>256*1024-body.size()){status=0;body.clear();break;}
+                                    std::string chunk(available,'\0');DWORD read=0;
+                                    if(!WinHttpReadData(request,chunk.data(),available,&read)){status=0;body.clear();break;}
+                                    body.append(chunk.data(),read);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            close(request);close(connection);close(session);
+            if(cancelled->load())return;
+            auto action=new std::function<void()>([done=std::move(done),status,body=std::move(body),cancelled]() {
+                if(!cancelled->load())done(status,body);
+            });
+            if(!PostMessageW(window,WM_ACTION,0,reinterpret_cast<LPARAM>(action)))delete action;
+        }).detach();
     }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>,int64_t,int64_t) override{}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest>,int64_t,int64_t) override{}
-    void OnDownloadData(CefRefPtr<CefURLRequest> request,const void* bytes,size_t size) override{
-        if(size>256*1024-body_.size()){request->Cancel();return;}body_.append(static_cast<const char*>(bytes),size);
-    }
-    bool GetAuthCredentials(bool,const CefString&,int,const CefString&,const CefString&,CefRefPtr<CefAuthCallback>) override{return false;}
-private:IMPLEMENT_REFCOUNTING(AccountRequest);
 };
 
 class Shell {
@@ -248,7 +290,7 @@ class Shell {
     CefRefPtr<CefBrowser> dev_browser_;int dev_owner_=-1;bool dev_opening_=false;std::chrono::steady_clock::time_point dev_deadline_,ignore_dev_close_until_{};
     bool sync_dirty_=true,history_dirty_=false,downloads_dirty_=false,first_setup_=false;
     size_t pending_tabs_=0,pending_private_=0;
-    std::string account_session_,account_poll_,account_status_,account_detail_,account_auth_url_,account_continue_url_;CefRefPtr<CefDictionaryValue> account_profile_;CefRefPtr<CefURLRequest> account_request_;unsigned account_epoch_=0;
+    std::string account_session_,account_poll_,account_status_,account_detail_,account_auth_url_,account_continue_url_;CefRefPtr<CefRequestContext> account_context_;CefRefPtr<CefDictionaryValue> account_profile_;std::shared_ptr<AccountRequest> account_request_;unsigned account_epoch_=0;
     std::chrono::steady_clock::time_point poll_at_,account_deadline_,request_deadline_;
     CefRefPtr<CefBrowser> chrome_;
     CefRefPtr<CefRequestContext> chrome_context_;
@@ -377,6 +419,10 @@ public:
         ShowWindow(window_,SW_SHOW);UpdateWindow(window_);layout();
         CefRequestContextSettings cs;cs.persist_session_cookies=false;chrome_context_=CefRequestContext::CreateContext(cs,nullptr);
         if(!chrome_context_)return false;
+        // Only Jaura's own authorization page has a direct CEF connection.
+        CefRequestContextSettings account_settings;account_settings.persist_session_cookies=false;
+        account_context_=CefRequestContext::CreateContext(account_settings,nullptr);
+        if(!account_context_)return false;
         CefWindowInfo chrome_info;chrome_info.SetAsChild(chrome_host_,CefRect(0,0,std::max(1,width_),chrome_height()));
         chrome_info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefBrowserSettings chrome_settings;chrome_settings.background_color=0xffffffff;
@@ -542,6 +588,7 @@ public:
         info.SetAsChild(host,CefRect(0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top)));
         info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefRefPtr<CefRequestContext> context=CefRequestContext::GetGlobalContext();
+        if(!private_mode&&url.rfind("https://irautox.ir:5676/auth?state=",0)==0&&account_context_)context=account_context_;
         if(private_mode){
             if(!private_context_){CefRequestContextSettings private_settings;private_settings.persist_session_cookies=false;private_context_=CefRequestContext::CreateContext(private_settings,nullptr);++private_epoch_;}
             context=private_context_;if(!context){DestroyWindow(host);return false;}
@@ -684,8 +731,7 @@ public:
     bool before_browse(int id,const std::string& url,bool gesture){
         auto* t=find(id);if(!t)return false;
         if(!account_auth_url_.empty()&&t->url==account_auth_url_&&url==account_continue_url_){
-            if(gesture){auto result=reinterpret_cast<INT_PTR>(ShellExecuteW(window_,L"open",wide(account_continue_url_).c_str(),nullptr,nullptr,SW_SHOWNORMAL));
-                if(result<=32){account_fail(0);open_panel("account");}else{account_status_="Finish sign-in in your system browser.";sync();}}
+            if(gesture){account_status_="Continue securely with Google.";sync();load(*t,account_continue_url_);}
             return true;
         }
         constexpr char home_prefix[]="https://jaura.invalid/home/";
@@ -887,15 +933,16 @@ public:
         account_detail_="irautox.ir:5676 · "+std::string(code>0?"HTTP ":"CEF ")+std::to_string(code);sync();
     }
     void account_call(const std::string& route,const std::string& json,const std::string& bearer,std::function<void(int,CefRefPtr<CefDictionaryValue>)> done){
-        if(account_request_||shutting_||smoke_||!chrome_context_)return;
-        auto req=CefRequest::Create();req->SetURL("https://irautox.ir:5676/v1/"+route);req->SetMethod("POST");req->SetHeaderByName("Content-Type","application/json",true);req->SetHeaderByName("Accept","application/json",true);
-        if(!bearer.empty())req->SetHeaderByName("Authorization","Bearer "+bearer,true);
-        auto postdata=CefPostData::Create();auto element=CefPostDataElement::Create();element->SetToBytes(json.size(),json.data());postdata->AddElement(element);req->SetPostData(postdata);
-        req->SetFlags(UR_FLAG_SKIP_CACHE|UR_FLAG_STOP_ON_REDIRECT);
+        if(account_request_||shutting_||smoke_)return;
         unsigned epoch=account_epoch_;
-        auto c=new AccountRequest([this,epoch,done](int code,CefRefPtr<CefDictionaryValue> data){if(shell!=this||shutting_||epoch!=account_epoch_)return;account_request_=nullptr;done(code,data);});
-        request_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(20);
-        account_request_=CefURLRequest::Create(req,c,chrome_context_);if(!account_request_)account_fail(0);
+        auto c=std::make_shared<AccountRequest>();account_request_=c;
+        request_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(25);
+        c->Start(window_,route,json,bearer,[this,epoch,done=std::move(done)](int code,std::string body){
+            if(shell!=this||shutting_||epoch!=account_epoch_)return;
+            account_request_.reset();
+            auto value=CefParseJSON(body,JSON_PARSER_RFC);
+            done(code,value&&value->GetType()==VTYPE_DICTIONARY?value->GetDictionary():nullptr);
+        });
     }
     bool set_account_profile(CefRefPtr<CefDictionaryValue> profile){
         if(!profile)return false;auto email=profile->GetString("email").ToString(),name=profile->GetString("name").ToString(),avatar=profile->GetString("avatar").ToString();
