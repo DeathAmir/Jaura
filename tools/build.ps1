@@ -16,17 +16,19 @@ $wrapperVersion=Join-Path $deps "wrapper-version.txt"
 $version=(Get-Content "$deps\cef-version.txt" -Raw).Trim()
 $wrapperArg=""
 if((Test-Path $wrapper) -and (Test-Path $wrapperVersion) -and ((Get-Content $wrapperVersion -Raw).Trim() -eq $version)){$wrapperArg=$wrapper.Replace('\','/')}
-cmake -S . -B $build -A $platform "-DCEF_ROOT=$cef" "-DJAUC_EXECUTABLE=$Jauc" "-DBUILD_TESTING=OFF" "-DCEF_WRAPPER_PREBUILT=$wrapperArg"
+cmake -S . -B $build -A $platform "-DCEF_ROOT=$cef" "-DJAUC_EXECUTABLE=$Jauc" "-DBUILD_TESTING=ON" "-DCEF_WRAPPER_PREBUILT=$wrapperArg"
 if($LASTEXITCODE){throw "Configure failed"}
 cmake --build $build --config Release --parallel 32
 if($LASTEXITCODE){throw "Build failed (MSBuild exit $LASTEXITCODE)"}
+ctest --test-dir $build -C Release --output-on-failure
+if($LASTEXITCODE){throw "Regression tests failed"}
 if(!$wrapperArg){$builtWrapper=Get-ChildItem "$build\libcef_dll_wrapper" -Filter libcef_dll_wrapper.lib -Recurse | Select-Object -First 1; if($builtWrapper){Copy-Item $builtWrapper.FullName $wrapper -Force; Set-Content $wrapperVersion $version}}
 
 $out=Join-Path $build Release
 $stage=Join-Path $root "dist\$Arch"
 if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
 New-Item $stage -ItemType Directory -Force | Out-Null
-Get-ChildItem $out -Force | Where-Object { $_.Extension -notin @(".lib",".pdb",".exp",".ilk") -and $_.Name -ne "policy_test.exe" } | Copy-Item -Destination $stage -Recurse -Force
+Get-ChildItem $out -Force | Where-Object { $_.Extension -notin @(".lib",".pdb",".exp",".ilk") -and $_.Name -notin @("policy_test.exe","security_test.exe") } | Copy-Item -Destination $stage -Recurse -Force
 Copy-Item "$deps\cef-version.txt" "$stage\cef-version.txt"
 foreach($file in @("Jaura.exe","Jaura.dll","libcef.dll","chrome_elf.dll","resources.pak","icudtl.dat")){
  if(!(Test-Path "$stage\$file")){throw "Missing runtime file: $file"}
@@ -66,8 +68,10 @@ Write-Host "Jaura $Arch runtime: $([math]::Round($bytes/1MB,2)) MiB; installer: 
 if($env:GITHUB_STEP_SUMMARY){"| $Arch | $([math]::Round($bytes/1MB,2)) MiB | $([math]::Round($setup.Length/1MB,2)) MiB |" | Add-Content $env:GITHUB_STEP_SUMMARY}
 
 $bootstrapHash=(Get-FileHash "$stage\Jaura.exe" -Algorithm SHA256).Hash
-& $iscc "/DUpdate=1" "/DArch=$Arch" "/DStage=$stage" "/DOut=$artifact" "/DCefVersion=$version" "/DBootstrapHash=$bootstrapHash" "$root\installer\jaura.iss"
+$legacyBootstrapHash=(Get-FileHash "$cef/Release/bootstrap.exe" -Algorithm SHA256).Hash
+& $iscc "/DUpdate=1" "/DArch=$Arch" "/DStage=$stage" "/DOut=$artifact" "/DCefVersion=$version" "/DBootstrapHash=$bootstrapHash" "/DLegacyBootstrapHash=$legacyBootstrapHash" "$root\installer\jaura.iss"
 if($LASTEXITCODE){throw "Update package build failed"}
 $patch=Get-Item "$artifact\Jaura-Update-$Arch.exe"
 "$((Get-FileHash $patch.FullName -Algorithm SHA256).Hash)  $($patch.Name)" | Set-Content "$artifact\$($patch.Name).sha256" -Encoding ASCII
 Write-Host "Jaura update: $([math]::Round($patch.Length/1MB,2)) MiB"
+

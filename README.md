@@ -29,3 +29,15 @@ The default is ordinary Google search navigation and does not require credential
 ## Limitations
 
 This is an early browser, not a fully hardened or audited Chrome replacement. It uses CEF's sandbox but lacks a comprehensive privacy/settings UI, password manager, full browser extension support, accessibility audit, persisted tab restore, signed automatic updater, and advanced permission prompts. GitHub updates are informational and link to releases; they do not automatically download or execute updates. Test actual websites and keep the CEF engine current before wider distribution. The project is licensed GPL-3.0; CEF has its own included license and third-party notices.
+
+
+
+### Browser chrome and site security
+
+- Jaura hosts the sandboxed CEF view in a separate clipped native viewport; the address field and toolbar remain native Windows controls.
+- Search results use the configured Google Programmable Search API; otherwise searches open Google directly. API credentials are never placed in the generated page.
+- The shield uses Chromium's committed certificate and mixed-content state. Click it for the domain, issuer, and certificate expiry when available. It cannot determine registration expiry, a site's reputation, or the physical location of a server from TLS.
+- Certificate errors are always blocked; DNS, offline, timeout, TLS and other network failures have their own explanation and retry link. Real HTTP server error responses are preserved.
+- Jaura asks for permissions surfaced by CEF for the active HTTPS tab, identifies the requesting origin, and denies unknown/background requests. Chromium and OS restrictions still apply.
+- Jaura.exe is explicitly used for subprocesses. Unsigned CEF bootstrap binaries receive Jaura version metadata; signed originals are left unchanged to preserve their signatures. The update includes only Jaura binaries and fonts, and accepts a matching original bootstrap.
+- Run the Windows build with `-Diagnostics` for the renderer smoke diagnostic. Native UI interaction, certificate validation, and permissions also need runtime checks on Windows.

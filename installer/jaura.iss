@@ -38,6 +38,7 @@ CloseApplications=yes
 RestartApplications=no
 [Files]
 #ifdef Update
+Source: "{#Stage}\Jaura.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Vazirmatn-Bold.ttf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Vazirmatn-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -72,7 +73,8 @@ begin
   if not FileExists(Root + '\libcef.dll') then Exit;
   if not LoadStringFromFile(Root + '\cef-version.txt', VersionText) then Exit;
   if Trim(String(VersionText)) <> '{#CefVersion}' then Exit;
-  if CompareText(GetSHA256OfFile(Root + '\Jaura.exe'), '{#BootstrapHash}') <> 0 then Exit;
+  if (CompareText(GetSHA256OfFile(Root + '\Jaura.exe'), '{#BootstrapHash}') <> 0) and
+     (CompareText(GetSHA256OfFile(Root + '\Jaura.exe'), '{#LegacyBootstrapHash}') <> 0) then Exit;
   Result := '';
 end;
 #elif defined(Online)
@@ -121,3 +123,4 @@ begin
   end;
 end;
 #endif
+
