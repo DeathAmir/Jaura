@@ -39,7 +39,13 @@ if($LASTEXITCODE){throw "Could not apply sandbox ACL"}
 if($Diagnostics){
  $marker=Join-Path $build "smoke.txt"
  Remove-Item $marker,"$marker.log","$marker.trace" -ErrorAction SilentlyContinue
+ $smokeServer=$null
  try {
+  $smokeRoot=Join-Path $build "smoke-web"
+  New-Item $smokeRoot -ItemType Directory -Force | Out-Null
+  Set-Content (Join-Path $smokeRoot "index.html") "<html><title>Jaura local diagnostic</title><h1>Local page</h1></html>" -Encoding UTF8
+  $smokeServer=Start-Process python -ArgumentList "-m","http.server","18765","--bind","127.0.0.1" -WorkingDirectory $smokeRoot -PassThru -WindowStyle Hidden
+  Start-Sleep -Seconds 1
   $process=Start-Process "$stage\Jaura.exe" -ArgumentList "--jaura-smoke=`"$marker`"" -PassThru
   if(!$process.WaitForExit(45000)){& taskkill /PID $process.Id /T /F | Out-Null; Write-Warning "CEF startup did not exit within 45 seconds"}
   else {Write-Host "CEF exit code: $($process.ExitCode)"}
@@ -47,7 +53,7 @@ if($Diagnostics){
   if(Test-Path "$marker.trace"){Get-Content "$marker.trace"}
   if(Test-Path "$marker.log"){Get-Content "$marker.log" -Tail 100}
   if($env:GITHUB_STEP_SUMMARY){if(Test-Path $marker){"| HTML chrome $Arch | PASS: DOM actions |" | Add-Content $env:GITHUB_STEP_SUMMARY}else{"| HTML chrome $Arch | NOT VERIFIED: marker missing |" | Add-Content $env:GITHUB_STEP_SUMMARY}}
- } catch {Write-Warning "CEF diagnostic: $_"}
+ } catch {Write-Warning "CEF diagnostic: $_"} finally {if($smokeServer -and !$smokeServer.HasExited){Stop-Process -Id $smokeServer.Id -Force -ErrorAction SilentlyContinue}}
 }
 $artifact=Join-Path $root artifacts
 New-Item $artifact -ItemType Directory -Force | Out-Null

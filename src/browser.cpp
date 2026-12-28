@@ -463,7 +463,7 @@ public:
         d->SetBool("back",t&&t->browser->CanGoBack());d->SetBool("forward",t&&t->browser->CanGoForward());
         d->SetBool("loading",t&&(t->loading||t->request));auto trust=t?t->trust:jaura::Trust::Internal;
         d->SetString("trust",trust_key(trust));d->SetString("trustLabel",trust_label(trust));
-        d->SetString("language",lang);d->SetBool("devtools",dev_host_!=nullptr);if(!t||!t->private_mode){if(account_profile_)d->SetDictionary("account",account_profile_->Copy(false));d->SetString("accountStatus",account_status_);}d->SetString("panel",panel_);d->SetString("promptTitle",prompt_title_);d->SetString("promptText",prompt_text_);
+        d->SetString("language",lang);d->SetBool("devtools",dev_host_!=nullptr);d->SetBool("devtoolsReady",dev_browser_&&dev_host_&&IsChild(dev_host_,dev_browser_->GetHost()->GetWindowHandle()));if(!t||!t->private_mode){if(account_profile_)d->SetDictionary("account",account_profile_->Copy(false));d->SetString("accountStatus",account_status_);}d->SetString("panel",panel_);d->SetString("promptTitle",prompt_title_);d->SetString("promptText",prompt_text_);
         if(panel_=="security")d->SetString("security",security_text());
         if(panel_=="cookies"&&t){auto ctx=t->browser->GetHost()->GetRequestContext();if(ctx){
             auto label=[](cef_content_setting_values_t v){return v==CEF_CONTENT_SETTING_VALUE_BLOCK?"Blocked":v==CEF_CONTENT_SETTING_VALUE_ALLOW?"Allowed":"Default";};
@@ -479,10 +479,10 @@ public:
         auto v=CefValue::Create();v->SetDictionary(d);auto json=CefWriteJSON(v,JSON_WRITER_DEFAULT).ToString();
         if(json!=last_state_){last_state_=json;chrome_js("window.jauraRender&&window.jauraRender("+json+");");}
     }
-    void chrome_ready(){if(!chrome_ready_){trace("HTML chrome document ready");chrome_ready_=true;last_state_.clear();if(first_setup_&&!smoke_)open_panel("setup");if(!account_session_.empty())account_me();}sync();maybe_smoke();}
+    void chrome_ready(){if(!chrome_ready_){trace("HTML chrome document ready");chrome_ready_=true;last_state_.clear();if(first_setup_)open_panel("setup");if(!account_session_.empty())account_me();}sync();maybe_smoke();}
     void maybe_smoke(){if(smoke_&&chrome_ready_&&current()&&!smoke_started_){smoke_started_=true;trace("HTML DOM smoke started");chrome_js("window.jauraSmoke&&window.jauraSmoke();");}}
     void smoke_complete(){if(!smoke_||!smoke_started_||tabs_.size()!=1||!smoke_overlay_ok_)return;
-        smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: address, home, add, history, downloads, security, close and locale passed\n";f.close();shutdown();}
+        smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: setup, address, docked DevTools, home, add, history, downloads, security, close and locale passed\n";f.close();shutdown();}
     void chrome_closed(){trace("HTML chrome closed");chrome_=nullptr;chrome_context_=nullptr;chrome_ready_=false;chrome_host_=nullptr;
         if(shutting_&&tabs_.empty()&&!dev_host_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);else if(!shutting_)shutdown();}
     bool close_host(CefRefPtr<CefBrowser> browser){
@@ -730,7 +730,7 @@ public:
         if(output)MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
     }
     void read_profile(){
-        if(smoke_)return;
+        if(smoke_){first_setup_=true;return;}
         auto local=env("LOCALAPPDATA");if(local.empty())return;
         store_dir_=std::filesystem::path(wide(local))/L"Jaura"/L"Profile";
         std::error_code ec;std::filesystem::create_directories(store_dir_,ec);if(ec){store_dir_.clear();return;}
