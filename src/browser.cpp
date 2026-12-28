@@ -423,6 +423,13 @@ public:
         CefRequestContextSettings account_settings;account_settings.persist_session_cookies=false;
         account_context_=CefRequestContext::CreateContext(account_settings,nullptr);
         if(!account_context_)return false;
+        // Chromium does not use WinHTTP for frame navigation; configure only
+        // this isolated request context to bypass system proxy settings.
+        auto proxy_config=CefDictionaryValue::Create();proxy_config->SetString("mode","direct");
+        auto proxy_value=CefValue::Create();proxy_value->SetDictionary(proxy_config);
+        CefString proxy_error;
+        if(!account_context_->SetPreference("proxy",proxy_value,proxy_error))
+            trace("account proxy preference unavailable: "+proxy_error.ToString());
         CefWindowInfo chrome_info;chrome_info.SetAsChild(chrome_host_,CefRect(0,0,std::max(1,width_),chrome_height()));
         chrome_info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefBrowserSettings chrome_settings;chrome_settings.background_color=0xffffffff;
