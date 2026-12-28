@@ -738,7 +738,8 @@ public:
     bool before_browse(int id,const std::string& url,bool gesture){
         auto* t=find(id);if(!t)return false;
         if(!account_auth_url_.empty()&&t->url==account_auth_url_&&url==account_continue_url_){
-            if(gesture){account_status_="Continue securely with Google.";sync();load(*t,account_continue_url_);}
+            if(gesture){auto result=reinterpret_cast<INT_PTR>(ShellExecuteW(window_,L"open",wide(account_continue_url_).c_str(),nullptr,nullptr,SW_SHOWNORMAL));
+                if(result<=32){account_fail(0);open_panel("account");}else{account_status_="Complete Google sign-in in your system browser.";sync();}}
             return true;
         }
         constexpr char home_prefix[]="https://jaura.invalid/home/";
