@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <wincrypt.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <cstdlib>
@@ -40,6 +41,7 @@
 #include "include/cef_request_context.h"
 #include "include/cef_cookie.h"
 #include "home_html.h"
+#include "locales.h"
 #include "chrome_html.h"
 #include "include/cef_v8.h"
 #include "include/cef_render_process_handler.h"
@@ -53,17 +55,28 @@ constexpr UINT WM_NEW_TAB=WM_APP+1, WM_ACTION=WM_APP+2, WM_CLOSE_HOST=WM_APP+3, 
 std::string data_page(const std::string& content) {
     return "data:text/html;base64,"+CefBase64Encode(content.data(),content.size()).ToString();
 }
+std::string lang="en";
+std::string tr(const std::string& key){auto l=jaura::localizations.find(lang);if(l==jaura::localizations.end())return key;auto k=l->second.find(key);return k==l->second.end()?key:k->second;}
+std::string localized_template(std::string text,const std::vector<std::string>& keys){
+    for(auto& k:keys){auto replacement=tr(k);size_t pos=0;while((pos=text.find(k,pos))!=std::string::npos){text.replace(pos,k.size(),replacement);pos+=replacement.size();}}
+    return text;
+}
 const std::string& private_home_url(){
-    static const std::string value=data_page(std::string(R"(<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://www.google.com; base-uri 'none'"><title>Private browsing · Jaura</title><style>body{background:#fff;font:16px 'Segoe UI',sans-serif;color:#25283a;text-align:center;margin:15vh auto;max-width:620px;padding:24px}svg{width:64px;height:64px;color:#62549a}h1{font-size:38px;letter-spacing:-1px}p{color:#606578;line-height:1.6}form{display:flex;padding:7px;border:1px solid #d5d9e3;border-radius:32px;margin:32px 0}input{flex:1;min-width:0;border:0;outline:none;border-radius:30px;font:inherit;padding:12px}button{background:#6356a0;color:white;border:0;border-radius:28px;padding:12px 24px;font:inherit;cursor:pointer}</style>)")+lucide::venetian_mask+R"(<h1>Private browsing</h1><p>Jaura will not save your browsing history, cookies or download history after this private session ends. Files you explicitly save remain on your device. Websites and your network provider may still see your activity.</p><form action="https://www.google.com/search" method="get"><input name="q" aria-label="Search" placeholder="Search privately" required maxlength="2000"><button>Search</button></form><p><a style="color:#62549a;margin:12px" href="https://jaura.invalid/home/downloads">Downloads</a><a style="color:#62549a;margin:12px" href="https://jaura.invalid/home/cookies">Cookies</a></p></html>)");
-    return value;
+    static std::unordered_map<std::string,std::string> pages;auto found=pages.find(lang);if(found!=pages.end())return found->second;
+    auto page=std::string(R"(<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://www.google.com; base-uri 'none'"><title>Private browsing · Jaura</title><style>body{background:#fff;font:16px 'Segoe UI',sans-serif;color:#25283a;text-align:center;margin:15vh auto;max-width:620px;padding:24px}svg{width:64px;height:64px;color:#62549a}h1{font-size:38px;letter-spacing:-1px}p{color:#606578;line-height:1.6}form{display:flex;padding:7px;border:1px solid #d5d9e3;border-radius:32px;margin:32px 0}input{flex:1;min-width:0;border:0;outline:none;border-radius:30px;font:inherit;padding:12px}button{background:#6356a0;color:white;border:0;border-radius:28px;padding:12px 24px;font:inherit;cursor:pointer}</style>)")+lucide::venetian_mask+R"(<h1>Private browsing</h1><p>Jaura will not save your browsing history, cookies or download history after this private session ends. Files you explicitly save remain on your device. Websites and your network provider may still see your activity.</p><form action="https://www.google.com/search" method="get"><input name="q" aria-label="Search" placeholder="Search privately" required maxlength="2000"><button>Search</button></form><p><a style="color:#62549a;margin:12px" href="https://jaura.invalid/home/downloads">Downloads</a><a style="color:#62549a;margin:12px" href="https://jaura.invalid/home/cookies">Cookies</a></p></html>)";
+    page=localized_template(std::move(page),{"Jaura will not save your browsing history, cookies or download history after this private session ends. Files you explicitly save remain on your device. Websites and your network provider may still see your activity.","Private browsing","Search privately","Downloads","Cookies","Search"});
+    if(lang!="en"){auto pos=page.find("lang=\"en\"");if(pos!=std::string::npos)page.replace(pos,9,lang=="fa"?"lang=\"fa\" dir=\"rtl\"":"lang=\"de\"");}
+    return pages.emplace(lang,data_page(page)).first->second;
 }
 const std::string& chrome_url(){
     static const std::string value=data_page(std::string(reinterpret_cast<const char*>(CHROME_HTML),sizeof CHROME_HTML));
     return value;
 }
 const std::string& home_url(){
-    static const std::string value=data_page(std::string(reinterpret_cast<const char*>(HOME_HTML),sizeof HOME_HTML));
-    return value;
+    static const std::string en=data_page(std::string(reinterpret_cast<const char*>(HOME_HTML_EN),sizeof HOME_HTML_EN));
+    static const std::string fa=data_page(std::string(reinterpret_cast<const char*>(HOME_HTML_FA),sizeof HOME_HTML_FA));
+    static const std::string de=data_page(std::string(reinterpret_cast<const char*>(HOME_HTML_DE),sizeof HOME_HTML_DE));
+    return lang=="fa"?fa:lang=="de"?de:en;
 }
 std::wstring wide(const std::string& s){return CefString(s).ToWString();}
 std::string utf8(const std::wstring& s){return CefString(s).ToString();}
@@ -124,15 +137,17 @@ class Client final : public CefClient, public CefLifeSpanHandler, public CefDisp
                       public CefRequestHandler, public CefPermissionHandler {
     bool private_mode_;
     uint64_t private_epoch_;
+    HWND pending_host_=nullptr;std::string pending_url_;
 public:
-    Client(bool private_mode=false,uint64_t epoch=0):private_mode_(private_mode),private_epoch_(epoch){}
+    Client(bool private_mode=false,uint64_t epoch=0,HWND host=nullptr,std::string url={}):private_mode_(private_mode),private_epoch_(epoch),pending_host_(host),pending_url_(std::move(url)){}
+    void OnAfterCreated(CefRefPtr<CefBrowser>) override;
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override{return this;}
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override{return this;}
     CefRefPtr<CefLoadHandler> GetLoadHandler() override{return this;}
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override{return this;}
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override{return this;}
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override{return this;}
-    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,CefRefPtr<CefMenuModel> model) override{auto url=browser->GetMainFrame()->GetURL().ToString();if(url.rfind("data:",0)==0){model->Clear();return;}model->AddSeparator();model->AddItem(MENU_ID_USER_FIRST,L"بررسی عنصر (Inspect)");}
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,CefRefPtr<CefMenuModel> model) override{auto url=browser->GetMainFrame()->GetURL().ToString();if(url.rfind("data:",0)==0){model->Clear();return;}model->AddSeparator();model->AddItem(MENU_ID_USER_FIRST,wide(tr("Inspect element")));}
     bool OnContextMenuCommand(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,int,EventFlags) override;
     CefRefPtr<CefRequestHandler> GetRequestHandler() override{return this;}
     CefRefPtr<CefPermissionHandler> GetPermissionHandler() override{return this;}
@@ -193,10 +208,43 @@ private:
     IMPLEMENT_REFCOUNTING(SearchRequest);
 };
 
+class DevClient final:public CefClient,public CefLifeSpanHandler {
+public:
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override{return this;}
+    void OnAfterCreated(CefRefPtr<CefBrowser>) override;
+    bool DoClose(CefRefPtr<CefBrowser>) override;
+    void OnBeforeClose(CefRefPtr<CefBrowser>) override;
+private:IMPLEMENT_REFCOUNTING(DevClient);
+};
+class AccountRequest final:public CefURLRequestClient {
+    std::function<void(int,CefRefPtr<CefDictionaryValue>)> done_;
+    std::string body_;
+public:
+    explicit AccountRequest(std::function<void(int,CefRefPtr<CefDictionaryValue>)> done):done_(std::move(done)){}
+    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override{
+        auto response=request->GetResponse();int code=response&&request->GetRequestStatus()==UR_SUCCESS?response->GetStatus():0;
+        auto json=CefParseJSON(body_,JSON_PARSER_RFC);
+        done_(code,json&&json->GetType()==VTYPE_DICTIONARY?json->GetDictionary():nullptr);
+    }
+    void OnUploadProgress(CefRefPtr<CefURLRequest>,int64_t,int64_t) override{}
+    void OnDownloadProgress(CefRefPtr<CefURLRequest>,int64_t,int64_t) override{}
+    void OnDownloadData(CefRefPtr<CefURLRequest> request,const void* bytes,size_t size) override{
+        if(size>256*1024-body_.size()){request->Cancel();return;}body_.append(static_cast<const char*>(bytes),size);
+    }
+    bool GetAuthCredentials(bool,const CefString&,int,const CefString&,const CefString&,CefRefPtr<CefAuthCallback>) override{return false;}
+private:IMPLEMENT_REFCOUNTING(AccountRequest);
+};
+
 class Shell {
-    HINSTANCE instance_; HWND window_=nullptr, content_=nullptr, chrome_host_=nullptr;
+    HINSTANCE instance_; HWND window_=nullptr, content_=nullptr, chrome_host_=nullptr, dev_host_=nullptr;
+    CefRefPtr<CefBrowser> dev_browser_;int dev_owner_=-1;bool dev_opening_=false;std::chrono::steady_clock::time_point dev_deadline_;
+    bool sync_dirty_=true,history_dirty_=false,downloads_dirty_=false,first_setup_=false;
+    size_t pending_tabs_=0,pending_private_=0;
+    std::string account_session_,account_poll_,account_status_;CefRefPtr<CefDictionaryValue> account_profile_;CefRefPtr<CefURLRequest> account_request_;unsigned account_epoch_=0;
+    std::chrono::steady_clock::time_point poll_at_,account_deadline_,request_deadline_;
     CefRefPtr<CefBrowser> chrome_;
     CefRefPtr<CefRequestContext> chrome_context_;
+    bool smoke_overlay_ok_=true;
     bool chrome_ready_=false,chrome_closing_=false,smoke_started_=false,download_choose_=false;
     std::string panel_,prompt_title_,prompt_text_,last_state_;
     std::function<void(bool)> prompt_callback_;
@@ -216,7 +264,8 @@ class Shell {
     int width_=0,height_=0,dpi_=96;
     int px(int n)const{return MulDiv(n,dpi_,96);}
     int chrome_height()const{return px(96);}
-    RECT content_rect()const{return {0,chrome_height(),width_,std::max(chrome_height(),height_)};}
+    int dev_width()const{return dev_host_?std::min(width_/2,px(620)):0;}
+    RECT content_rect()const{return {0,chrome_height(),std::max(0,width_-dev_width()),std::max(chrome_height(),height_)};}
     static LRESULT CALLBACK wndproc(HWND w,UINT m,WPARAM p,LPARAM l){
         Shell* self=reinterpret_cast<Shell*>(GetWindowLongPtrW(w,GWLP_USERDATA));
         if(m==WM_NCCREATE){self=static_cast<Shell*>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams);self->window_=w;SetWindowLongPtrW(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));}
@@ -233,10 +282,18 @@ class Shell {
         if(!content_||!chrome_host_)return;
         auto r=content_rect();int ch=panel_.empty()?std::min(height_,chrome_height()):height_;
         SetWindowPos(content_,HWND_BOTTOM,r.left,r.top,std::max(0L,r.right-r.left),std::max(0L,r.bottom-r.top),SWP_NOACTIVATE);
-        ShowWindow(content_,panel_.empty()?SW_SHOWNA:SW_HIDE);
+        ShowWindow(content_,SW_SHOWNA);if(smoke_&&!panel_.empty()&&!IsWindowVisible(content_))smoke_overlay_ok_=false;
+        if(dev_host_){SetWindowPos(dev_host_,HWND_TOP,r.right,r.top,dev_width(),std::max(1,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);if(dev_browser_){auto child=dev_browser_->GetHost()->GetWindowHandle();if(child&&child!=dev_host_)SetWindowPos(child,HWND_TOP,0,0,dev_width(),std::max(1,height_-r.top),SWP_NOACTIVATE|SWP_SHOWWINDOW);}}
         SetWindowPos(chrome_host_,HWND_TOP,0,0,std::max(1,width_),std::max(1,ch),SWP_NOACTIVATE|SWP_SHOWWINDOW);
         if(chrome_){auto child=chrome_->GetHost()->GetWindowHandle();if(child&&child!=chrome_host_&&child!=window_)
             SetWindowPos(child,HWND_TOP,0,0,std::max(1,width_),std::max(1,ch),SWP_NOACTIVATE|SWP_SHOWWINDOW);}
+        if(panel_.empty())SetWindowRgn(chrome_host_,nullptr,TRUE);
+        else{
+            bool full=panel_=="history"||panel_=="downloads"||panel_=="setup"||panel_=="language";
+            auto region=CreateRectRgn(0,0,width_,std::min(height_,chrome_height()));
+            auto pane=CreateRectRgn(std::max(0,width_-std::min(px(full?620:440),width_*3/4)),chrome_height(),width_,full?height_:std::min(height_,chrome_height()+px(430)));
+            CombineRgn(region,region,pane,RGN_OR);DeleteObject(pane);if(!SetWindowRgn(chrome_host_,region,TRUE))DeleteObject(region);
+        }
         for(size_t i=0;i<tabs_.size();++i){
             auto& tab=tabs_[i];if(!tab.host||!IsWindow(tab.host))continue;
             SetWindowPos(tab.host,HWND_TOP,0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top),SWP_NOACTIVATE);
@@ -261,15 +318,15 @@ class Shell {
         case WM_TIMER:
             if(p==1&&smoke_){trace("smoke deadline");KillTimer(window_,1);shutdown();}else if(p==2){
                 if(prompt_callback_&&std::chrono::steady_clock::now()>=prompt_deadline_)dismiss();
-                sync();
-            }return 0;
+                flush_profile();account_tick();if(dev_opening_&&std::chrono::steady_clock::now()>=dev_deadline_){dev_opening_=false;close_devtools();}sync();
+            }else if(p==3&&sync_dirty_){sync_dirty_=false;sync_now();}return 0;
         case WM_CLOSE_HOST:{
             HWND host=reinterpret_cast<HWND>(l);
-            bool owned=host&&(host==chrome_host_||std::any_of(tabs_.begin(),tabs_.end(),[host](const Tab& t){return t.host==host;}));
+            bool owned=host&&(host==chrome_host_||host==dev_host_||std::any_of(tabs_.begin(),tabs_.end(),[host](const Tab& t){return t.host==host;}));
             if(owned&&IsWindow(host)){trace("destroy browser host");DestroyWindow(host);}return 0;}
-        case WM_FINISH_CLOSE:if(shutting_&&tabs_.empty()&&!chrome_)DestroyWindow(window_);return 0;
+        case WM_FINISH_CLOSE:if(shutting_&&tabs_.empty()&&!chrome_&&!dev_host_&&!pending_tabs_)DestroyWindow(window_);return 0;
         case WM_CLOSE:shutdown();return 0;
-        case WM_DESTROY:{KillTimer(window_,1);KillTimer(window_,2);
+        case WM_DESTROY:{KillTimer(window_,1);KillTimer(window_,2);KillTimer(window_,3);
             MSG queued{};while(PeekMessageW(&queued,window_,WM_ACTION,WM_ACTION,PM_REMOVE))
                 delete reinterpret_cast<std::function<void()>*>(queued.lParam);
             while(PeekMessageW(&queued,window_,WM_NEW_TAB,WM_NEW_TAB,PM_REMOVE))
@@ -307,7 +364,7 @@ public:
         // OnContextInitialized runs before CefRunMessageLoop. Use asynchronous
         // creation so Chromium's renderer handshake cannot block the UI pump.
         if(!CefBrowserHost::CreateBrowser(chrome_info,new ChromeClient,chrome_url(),chrome_settings,extra,chrome_context_))return false;
-        layout();SetTimer(window_,2,500,nullptr);
+        layout();SetTimer(window_,2,500,nullptr);SetTimer(window_,3,75,nullptr);
         if(smoke_)SetTimer(window_,1,30000,nullptr);
         return true;
     }
@@ -353,17 +410,17 @@ public:
         auto* t=current();if(!t)return {};refresh_security(*t);
         std::wstring msg;
         switch(t->trust){
-        case jaura::Trust::Secure:msg=L"Connection encrypted and certificate verified.";break;
-        case jaura::Trust::Invalid:msg=L"Certificate or TLS connection is invalid. Do not enter passwords or payment details.";break;
-        case jaura::Trust::Insecure:msg=L"Not secure: this site uses unencrypted HTTP.";break;
-        case jaura::Trust::Mixed:msg=L"Not fully secure: this page contains insecure resources.";break;
-        case jaura::Trust::Checking:msg=L"Checking connection security…";break;
-        case jaura::Trust::Internal:msg=L"Local Jaura page. No remote certificate.";break;
-        default:msg=L"Connection security could not be verified.";break;
+        case jaura::Trust::Secure:msg=wide(tr("Connection encrypted and certificate verified."));break;
+        case jaura::Trust::Invalid:msg=wide(tr("Certificate or TLS connection is invalid. Do not enter passwords or payment details."));break;
+        case jaura::Trust::Insecure:msg=wide(tr("Not secure: this site uses unencrypted HTTP."));break;
+        case jaura::Trust::Mixed:msg=wide(tr("Not fully secure: this page contains insecure resources."));break;
+        case jaura::Trust::Checking:msg=wide(tr("Checking connection security…"));break;
+        case jaura::Trust::Internal:msg=wide(tr("Local Jaura page. No remote certificate."));break;
+        default:msg=wide(tr("Connection security could not be verified."));break;
         }
         auto url=t->failed_url.empty()?t->url:t->failed_url;
         CefURLParts parts;
-        if(jaura::web_url(url)&&CefParseURL(url,parts))msg+=L"\n\nDomain: "+CefString(&parts.host).ToWString();
+        if(jaura::web_url(url)&&CefParseURL(url,parts))msg+=std::wstring(L"\n\n")+wide(tr("Domain: "))+CefString(&parts.host).ToWString();
         auto cert=t->failed_cert;
         if(!cert&&t->trust!=jaura::Trust::Checking&&t->failed_url.empty()){
             auto entry=t->browser->GetHost()->GetVisibleNavigationEntry();
@@ -371,11 +428,11 @@ public:
         }
         if(cert){
             auto subject=cert->GetSubject(),issuer=cert->GetIssuer();
-            if(subject)msg+=L"\nCertificate subject: "+subject->GetDisplayName().ToWString();
-            if(issuer){msg+=L"\nIssued by: "+issuer->GetDisplayName().ToWString();auto country=issuer->GetCountryName().ToWString();if(!country.empty())msg+=L" ("+country+L")";}
-            CefTime expiry;cef_time_from_basetime(cert->GetValidExpiry(),&expiry);auto expires=expiry.GetTimeT();if(expires){std::tm tm{};if(gmtime_s(&tm,&expires)==0){wchar_t date[40]{};wcsftime(date,40,L"%Y-%m-%d %H:%M UTC",&tm);msg+=L"\nCertificate expires: ";msg+=date;}}
+            if(subject)msg+=std::wstring(L"\n")+wide(tr("Certificate subject: "))+subject->GetDisplayName().ToWString();
+            if(issuer){msg+=std::wstring(L"\n")+wide(tr("Issued by: "))+issuer->GetDisplayName().ToWString();auto country=issuer->GetCountryName().ToWString();if(!country.empty())msg+=L" ("+country+L")";}
+            CefTime expiry;cef_time_from_basetime(cert->GetValidExpiry(),&expiry);auto expires=expiry.GetTimeT();if(expires){std::tm tm{};if(gmtime_s(&tm,&expires)==0){wchar_t date[40]{};wcsftime(date,40,L"%Y-%m-%d %H:%M UTC",&tm);msg+=std::wstring(L"\n")+wide(tr("Certificate expires: "));msg+=date;}}
         }
-        msg+=L"\n\nTLS does not establish that a site is trustworthy, where it is hosted, or when the domain registration expires.";
+        msg+=L"\n\n"+wide(tr("TLS does not establish that a site is trustworthy, where it is hosted, or when the domain registration expires."));
         return utf8(msg);
     }
     static const char* trust_key(jaura::Trust trust){
@@ -391,7 +448,8 @@ public:
     void chrome_js(const std::string& code){
         if(chrome_&&chrome_ready_&&!chrome_closing_)chrome_->GetMainFrame()->ExecuteJavaScript(code,"jaura-chrome",0);
     }
-    void sync(){
+    void sync(){sync_dirty_=true;}
+    void sync_now(){
         auto* t=current();
         if(t){refresh_security(*t);std::wstring title=t->title+(t->private_mode?L" — Jaura Private":L" — Jaura");SetWindowTextW(window_,title.c_str());}
         if(!chrome_ready_||!chrome_||chrome_closing_||shutting_)return;
@@ -405,7 +463,7 @@ public:
         d->SetBool("back",t&&t->browser->CanGoBack());d->SetBool("forward",t&&t->browser->CanGoForward());
         d->SetBool("loading",t&&(t->loading||t->request));auto trust=t?t->trust:jaura::Trust::Internal;
         d->SetString("trust",trust_key(trust));d->SetString("trustLabel",trust_label(trust));
-        d->SetString("panel",panel_);d->SetString("promptTitle",prompt_title_);d->SetString("promptText",prompt_text_);
+        d->SetString("language",lang);d->SetBool("devtools",dev_host_!=nullptr);if(!t||!t->private_mode){if(account_profile_)d->SetDictionary("account",account_profile_->Copy(false));d->SetString("accountStatus",account_status_);}d->SetString("panel",panel_);d->SetString("promptTitle",prompt_title_);d->SetString("promptText",prompt_text_);
         if(panel_=="security")d->SetString("security",security_text());
         if(panel_=="cookies"&&t){auto ctx=t->browser->GetHost()->GetRequestContext();if(ctx){
             auto label=[](cef_content_setting_values_t v){return v==CEF_CONTENT_SETTING_VALUE_BLOCK?"Blocked":v==CEF_CONTENT_SETTING_VALUE_ALLOW?"Allowed":"Default";};
@@ -414,22 +472,23 @@ public:
         }}
         if(panel_=="history"){auto rows=CefListValue::Create();size_t n=0;if(t&&!t->private_mode)for(const auto& v:visits_){
             auto row=CefDictionaryValue::Create();row->SetString("url",v.url);row->SetString("title",v.title);row->SetString("when",v.when);rows->SetDictionary(n++,row);}d->SetList("history",rows);}
-        if(panel_=="downloads"){auto rows=CefListValue::Create();size_t n=0;if(t)for(const auto& item:downloads_){if(item.private_mode!=t->private_mode)continue;
+        if(panel_=="downloads"||panel_=="downloads-quick"){auto rows=CefListValue::Create();size_t n=0;if(t)for(const auto& item:downloads_){if(item.private_mode!=t->private_mode)continue;if(n>=(panel_=="downloads-quick"?4u:500u))break;
             auto row=CefDictionaryValue::Create();row->SetDouble("id",static_cast<double>(item.id));row->SetString("name",item.name);row->SetString("url",item.url.substr(0,8192));row->SetString("path",item.path);
             row->SetString("status",item.status);row->SetString("received",std::to_string(std::max<int64_t>(0,item.received)/1024)+" KB");row->SetInt("percent",item.percent);
             row->SetBool("active",download_callbacks_.count(item.id)!=0);row->SetBool("complete",item.status=="Complete");rows->SetDictionary(n++,row);}d->SetList("downloads",rows);}
         auto v=CefValue::Create();v->SetDictionary(d);auto json=CefWriteJSON(v,JSON_WRITER_DEFAULT).ToString();
         if(json!=last_state_){last_state_=json;chrome_js("window.jauraRender&&window.jauraRender("+json+");");}
     }
-    void chrome_ready(){if(!chrome_ready_){trace("HTML chrome document ready");chrome_ready_=true;last_state_.clear();}sync();maybe_smoke();}
+    void chrome_ready(){if(!chrome_ready_){trace("HTML chrome document ready");chrome_ready_=true;last_state_.clear();if(first_setup_&&!smoke_)open_panel("setup");if(!account_session_.empty())account_me();}sync();maybe_smoke();}
     void maybe_smoke(){if(smoke_&&chrome_ready_&&current()&&!smoke_started_){smoke_started_=true;trace("HTML DOM smoke started");chrome_js("window.jauraSmoke&&window.jauraSmoke();");}}
-    void smoke_complete(){if(!smoke_||!smoke_started_||tabs_.size()!=1)return;
-        smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: address, home, add, history, downloads, security and close passed\n";f.close();shutdown();}
+    void smoke_complete(){if(!smoke_||!smoke_started_||tabs_.size()!=1||!smoke_overlay_ok_)return;
+        smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: address, home, add, history, downloads, security, close and locale passed\n";f.close();shutdown();}
     void chrome_closed(){trace("HTML chrome closed");chrome_=nullptr;chrome_context_=nullptr;chrome_ready_=false;chrome_host_=nullptr;
-        if(shutting_&&tabs_.empty())PostMessageW(window_,WM_FINISH_CLOSE,0,0);else if(!shutting_)shutdown();}
+        if(shutting_&&tabs_.empty()&&!dev_host_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);else if(!shutting_)shutdown();}
     bool close_host(CefRefPtr<CefBrowser> browser){
         HWND host=nullptr;
         if(chrome_&&browser->GetIdentifier()==chrome_->GetIdentifier())host=chrome_host_;
+        else if(dev_browser_&&browser->GetIdentifier()==dev_browser_->GetIdentifier())host=dev_host_;
         else if(auto* tab=find(browser->GetIdentifier())){tab->closing=true;host=tab->host;}
         // Each CEF view is parented to its own host. CEF's default DoClose
         // sends WM_CLOSE to the shared top-level window, not the intended tab.
@@ -443,7 +502,7 @@ public:
         if(prompt_callback_)respond(false);panel_=name;prompt_title_.clear();prompt_text_.clear();last_state_.clear();layout();sync();if(chrome_)chrome_->GetHost()->SetFocus(true);
     }
     void show_prompt(const std::string& kind,const std::string& title,const std::string& text,std::function<void(bool)> cb={}){
-        if(prompt_callback_)respond(false);panel_=kind;prompt_title_=title;prompt_text_=text;prompt_callback_=std::move(cb);
+        if(prompt_callback_)respond(false);panel_=kind;prompt_title_=tr(title);prompt_text_=tr(text);prompt_callback_=std::move(cb);
         prompt_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(60);last_state_.clear();layout();sync();if(chrome_)chrome_->GetHost()->SetFocus(true);
     }
     void respond(bool yes){
@@ -453,7 +512,7 @@ public:
     void dismiss(){respond(false);}
     void site_info(){open_panel("security");}
     bool add(const std::string& url,bool private_mode=false){
-        if(shutting_||!jau_fn_open_tab_allowed(static_cast<intptr_t>(tabs_.size()),sizeof(void*))){
+        if(shutting_||!jau_fn_open_tab_allowed(static_cast<intptr_t>(tabs_.size()+pending_tabs_),sizeof(void*))){
             if(!shutting_)MessageBeep(MB_ICONWARNING);return false;}
         auto r=content_rect();CefWindowInfo info;
         HWND host=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
@@ -466,22 +525,39 @@ public:
             if(!private_context_){CefRequestContextSettings private_settings;private_settings.persist_session_cookies=false;private_context_=CefRequestContext::CreateContext(private_settings,nullptr);++private_epoch_;}
             context=private_context_;if(!context){DestroyWindow(host);return false;}
         }
-        CefBrowserSettings settings;CefRefPtr<Client> client(new Client(private_mode,private_epoch_));
-        auto browser=CefBrowserHost::CreateBrowserSync(info,client,url,settings,nullptr,context);
-        if(!browser){DestroyWindow(host);return false;}
-        Tab tab;tab.host=host;tab.browser=browser;tab.url=url;tab.private_mode=private_mode;tab.loading=browser->IsLoading();tabs_.push_back(std::move(tab));activate(tabs_.size()-1);return true;
+        CefBrowserSettings settings;CefRefPtr<Client> client(new Client(private_mode,private_epoch_,host,url));
+        ++pending_tabs_;if(private_mode)++pending_private_;
+        if(!CefBrowserHost::CreateBrowser(info,client,url,settings,nullptr,context)){--pending_tabs_;if(private_mode)--pending_private_;DestroyWindow(host);return false;}return true;
     }
-    void activate(size_t i){if(i>=tabs_.size())return;if(!panel_.empty())dismiss();active_=i;layout();if(auto* t=current())t->browser->GetHost()->SetFocus(true);sync();}
+    void tab_created(CefRefPtr<CefBrowser> browser,HWND host,std::string url,bool priv){
+        if(pending_tabs_)--pending_tabs_;if(priv&&pending_private_)--pending_private_;
+        Tab tab;tab.host=host;tab.browser=browser;tab.url=std::move(url);tab.private_mode=priv;tab.loading=browser->IsLoading();tabs_.push_back(std::move(tab));
+        if(shutting_){browser->GetHost()->CloseBrowser(true);return;}
+        activate(tabs_.size()-1);if(!panel_.empty())chrome_->GetHost()->SetFocus(true);else if(tabs_.size()>1)focus_address();maybe_smoke();
+    }
+    void activate(size_t i){if(i>=tabs_.size())return;if(dev_host_&&tabs_[i].browser->GetIdentifier()!=dev_owner_)close_devtools();if(!panel_.empty()&&panel_!="setup")dismiss();active_=i;layout();if(auto* t=current();t&&panel_.empty())t->browser->GetHost()->SetFocus(true);sync();}
     void focus_address(){if(chrome_){chrome_->GetHost()->SetFocus(true);chrome_js("window.jauraFocus&&window.jauraFocus();");}}
     static bool internal(CefRefPtr<CefBrowser> browser){auto url=browser->GetMainFrame()->GetURL().ToString();return url.rfind("data:",0)==0||url.rfind("chrome:",0)==0||url.rfind("devtools:",0)==0;}
-    static void dev_window(CefWindowInfo& info,HWND parent){RECT r{};GetWindowRect(parent,&r);int width=std::min(780L,std::max(400L,(r.right-r.left)/2));info.SetAsPopup(parent,L"Jaura Developer Tools");info.bounds=CefRect(r.right-width,r.top+48,width,std::max(300L,r.bottom-r.top-48));info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;}
     void devtools(bool inspect=false,CefPoint point=CefPoint()){
         auto* t=current();if(!t||t->closing||internal(t->browser))return;
-        auto host=t->browser->GetHost();
-        if(host->HasDevTools()&&!inspect){host->CloseDevTools();return;}
-        CefWindowInfo info;dev_window(info,window_);
-        CefBrowserSettings settings;host->ShowDevTools(info,nullptr,settings,point);
+        if(dev_host_){if(!inspect)close_devtools();return;}
+        dev_host_=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
+                                  0,0,1,1,window_,nullptr,instance_,nullptr);
+        if(!dev_host_)return;
+        dev_owner_=t->browser->GetIdentifier();dev_opening_=true;dev_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(10);layout();
+        CefWindowInfo info;info.SetAsChild(dev_host_,CefRect(0,0,std::max(1,dev_width()),std::max(1,height_-chrome_height())));
+        info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
+        CefBrowserSettings settings;t->browser->GetHost()->ShowDevTools(info,new DevClient,settings,point);sync();
     }
+    void dev_created(CefRefPtr<CefBrowser> browser){dev_browser_=browser;dev_opening_=false;if(shutting_||dev_owner_==-1||!dev_host_)browser->GetHost()->CloseBrowser(true);else{layout();sync();}}
+    void close_devtools(){if(!dev_host_)return;int owner=dev_owner_;dev_owner_=-1;
+        if(dev_browser_){dev_browser_->GetHost()->CloseBrowser(true);return;}
+        if(auto* t=find(owner))t->browser->GetHost()->CloseDevTools();
+        if(!dev_opening_)dev_closed();
+    }
+    void dev_closed(){auto host=dev_host_;dev_host_=nullptr;dev_browser_=nullptr;dev_owner_=-1;dev_opening_=false;
+        if(host&&IsWindow(host))PostMessageW(host,WM_CLOSE,0,0);
+        if(shutting_&&tabs_.empty()&&!chrome_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);else{layout();sync();}}
     bool shortcut(int key,bool ctrl,bool shift){
         if(key==VK_F12||(ctrl&&shift&&(key=='I'||key=='J'||key=='C'))){devtools();return true;}
         if(ctrl&&shift&&key=='N'){if(add(private_home_url(),true))focus_address();return true;}
@@ -533,8 +609,9 @@ public:
         std::string page=R"(<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://www.google.com; base-uri 'none'"><title>نتایج جست‌وجو · Jaura</title><style>
 *{box-sizing:border-box}body{margin:0;color:#242830;background:#fff;font:15px "Segoe UI",Tahoma,sans-serif}header{border-bottom:1px solid #e8ebee;padding:26px 5vw 0}.top{display:flex;gap:26px;align-items:center;flex-wrap:wrap}.brand{font-size:29px;font-weight:750;color:#234e9d;letter-spacing:-1.6px;direction:ltr}form{width:min(650px,100%);display:flex;align-items:center;gap:12px;border:1px solid #dfe3e9;border-radius:26px;padding:5px 16px;box-shadow:0 2px 6px #2233550b}form:focus-within{border-color:#8ba9dc;box-shadow:0 3px 12px #2459b417}input{min-width:0;flex:1;background:none;border:0;outline:0;font:inherit;padding:12px 0;color:#242830}button{border:0;background:#2459b4;color:white;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;cursor:pointer}button svg{width:20px;height:20px}.nav{color:#2459b4;display:inline-block;padding:22px 4px 12px;border-bottom:3px solid #2459b4;font-weight:600;margin-inline-start:105px}main{max-width:790px;margin:0 5vw;padding:26px 12px 60px}.meta{color:#767e89;font-size:13px;margin:0 0 25px}article{padding:0 0 30px;margin-bottom:12px}.source{display:flex;gap:10px;align-items:center;margin-bottom:8px}.earth{color:#3860a8;background:#edf2fa;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}.earth svg{width:19px;height:19px}.host{font-size:14px;color:#303740;font-weight:600}.path{font-size:12px;color:#6b7480;max-width:610px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}article>a{font-size:20px;color:#214eaa;text-decoration:none;line-height:1.55}article>a:hover{text-decoration:underline}article p{font-size:15px;line-height:1.8;color:#555f6b;margin:5px 0;overflow-wrap:anywhere}.more{display:inline-block;color:#2459b4;border:1px solid #dce5f4;border-radius:12px;padding:12px 20px;text-decoration:none}a:focus-visible,button:focus-visible{outline:2px solid #2459b4;outline-offset:3px}@media(max-width:620px){.top{gap:12px}.nav{margin-inline-start:0}header{padding-top:16px}}
 </style><header><div class="top"><div class="brand">Jaura)" + std::string(lucide::compass) + R"(</div><form action="https://www.google.com/search" method="get" role="search"><input aria-label="جست‌وجو" name="q" maxlength="2000" required value=")";
+        if(lang!="fa"){auto pos=page.find("lang=\"fa\" dir=\"rtl\"");if(pos!=std::string::npos)page.replace(pos,19,lang=="de"?"lang=\"de\" dir=\"ltr\"":"lang=\"en\" dir=\"ltr\"");auto x=page.find("نتایج جست‌وجو");if(x!=std::string::npos)page.replace(x,std::string("نتایج جست‌وجو").size(),tr("Search results"));auto y=page.find("جست‌وجو");if(y!=std::string::npos)page.replace(y,std::string("جست‌وجو").size(),tr("Search"));}
         page+=jaura::html(query);
-        page+=R"("><button aria-label="جست‌وجو">)" + std::string(lucide::search) + R"(</button></form></div><div class="nav">وب</div></header><main><p class="meta">نتایج وب · Google Programmable Search</p>)";
+        page+="\"><button aria-label=\""+jaura::html(tr("Search"))+"\">"+std::string(lucide::search)+"</button></form></div><div class=\"nav\">"+jaura::html(tr("Web"))+"</div></header><main><p class=\"meta\">"+jaura::html(tr("Web results"))+" · Google Programmable Search</p>";
         size_t count=0;if(items)for(size_t i=0;i<items->GetSize()&&i<10;++i){
             auto item=items->GetDictionary(i);if(!item)continue;auto link=item->GetString("link").ToString();
             CefURLParts parts;if(!jaura::web_url(link)||!CefParseURL(link,parts))continue;
@@ -542,8 +619,8 @@ public:
             page+=R"(<article><div class="source"><span class="earth">)" + std::string(lucide::globe) + R"(</span><div><div class="host">)";
             page+=jaura::html(host)+"</div><div class=path>"+jaura::html(link)+"</div></div></div><a href=\""+jaura::html(link)+"\">"+jaura::html(item->GetString("title").ToString())+"</a><p>"+jaura::html(item->GetString("snippet").ToString())+"</p></article>";++count;
         }
-        if(!count)page+="<h2>نتیجه‌ای یافت نشد.</h2><p>عبارت دیگری را امتحان کنید.</p>";
-        page+="<a class=more href=\""+jaura::html(jaura::google(query)+"&source=jaura")+"\">نتایج بیشتر در گوگل</a></main></html>";
+        if(!count)page+="<h2>"+jaura::html(tr("No results found."))+"</h2><p>"+jaura::html(tr("Try a different query."))+"</p>";
+        page+="<a class=more href=\""+jaura::html(jaura::google(query)+"&source=jaura")+"\">"+jaura::html(tr("More results on Google"))+"</a></main></html>";
         if(!t->private_mode){jaura::remember_visit(visits_,{jaura::google(query),query,now()},false);save_history();}
         t->search_page=data_page(page);load(*t,t->search_page);
     }
@@ -552,18 +629,19 @@ public:
         trace("content closed: "+std::to_string(id));
         auto it=std::find_if(tabs_.begin(),tabs_.end(),[&](const Tab& t){return t.browser->GetIdentifier()==id;});
         if(it==tabs_.end())return;
+        if(dev_owner_==id)close_devtools();
         size_t index=static_cast<size_t>(it-tabs_.begin());if(permission_tab_==id&&prompt_callback_)respond(false);cancel(*it);tabs_.erase(it);
-        if(private_context_&&std::none_of(tabs_.begin(),tabs_.end(),[](const Tab& t){return t.private_mode;})){
+        if(private_context_&&!pending_private_&&std::none_of(tabs_.begin(),tabs_.end(),[](const Tab& t){return t.private_mode;})){
             for(const auto& d:downloads_)if(d.private_mode)download_callbacks_.erase(d.id);
             jaura::discard_private(downloads_);private_downloads_.clear();private_context_=nullptr;++private_epoch_;
         }
-        if(tabs_.empty()){if(!shutting_)shutdown();else close_chrome();return;}
+        if(tabs_.empty()){if(pending_tabs_)return;if(!shutting_)shutdown();else close_chrome();return;}
         if(index<active_)--active_;else if(index==active_)active_=static_cast<size_t>(jau_fn_tab_after_close(index,tabs_.size()));
         if(!shutting_){activate(active_);}
     }
     void shutdown(){
-        if(shutting_)return;shutting_=true;if(prompt_callback_){auto cb=std::move(prompt_callback_);prompt_callback_={};cb(false);}
-        if(tabs_.empty()){close_chrome();return;}
+        if(shutting_)return;flush_profile();account_cancel();shutting_=true;close_devtools();if(prompt_callback_){auto cb=std::move(prompt_callback_);prompt_callback_={};cb(false);}
+        if(tabs_.empty()){if(!pending_tabs_)close_chrome();return;}
         std::vector<CefRefPtr<CefBrowser>> list;
         for(auto& t:tabs_){t.closing=true;cancel(t);list.push_back(t.browser);}
         for(auto& b:list)b->GetHost()->CloseBrowser(true);
@@ -611,8 +689,8 @@ public:
         auto explanation=jaura::network_error(code);
         t->failed_url=url;t->net_error=code;
         std::string page=R"(<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'"><title>Jaura · Connection error</title><style>body{margin:0;background:#fff;color:#20242a;font:16px 'Segoe UI',sans-serif}main{max-width:560px;margin:12vh auto;padding:24px}svg{color:#b43e31;width:60px;height:60px}h1{font-size:30px;font-weight:600;letter-spacing:-.7px}p{line-height:1.6;color:#5e6671}.url{overflow-wrap:anywhere;font-size:13px;background:#f4f6f8;padding:12px;border-radius:8px}a{display:inline-block;padding:11px 20px;text-decoration:none;background:#2459b4;color:white;border-radius:8px;font-weight:600}small{display:block;color:#737b85;margin:24px 0}</style><main>)" + std::string(lucide::triangle_alert) + R"(<h1>)";
-        page+=explanation.heading;page+="</h1><p>";page+=explanation.advice;
-        page+="</p><p class=url>"+jaura::html(url)+"</p><small>JAURA · Network error "+std::to_string(code)+"</small><a href=\""+jaura::html(url)+"\">Try again</a></main></html>";
+        page+=jaura::html(tr(explanation.heading));page+="</h1><p>";page+=jaura::html(tr(explanation.advice));
+        page+="</p><p class=url>"+jaura::html(url)+"</p><small>JAURA · Network error "+std::to_string(code)+"</small><a href=\""+jaura::html(url)+"\">"+jaura::html(tr("Try again"))+"</a></main></html>";
         t->error_page=data_page(page);auto error=t->error_page;auto nav=t->navigation;
         if(t==current())sync();
         post([this,id,error,nav]{auto* tab=find(id);if(tab&&!tab->closing&&tab->navigation==nav&&tab->error_page==error)tab->browser->GetMainFrame()->LoadURL(error);});
@@ -624,7 +702,7 @@ public:
         auto host=CefString(&parts.host).ToString(),port=CefString(&parts.port).ToString();
         if(host.empty()){cb(false);return;}
         permission_tab_=id;permission_navigation_=requested_navigation;
-        show_prompt("permission","Site permission","https://"+host+(port.empty()?"":":"+port)+" requests:\n\n"+utf8(names)+"\nOnly allow if you trust this site.",
+        show_prompt("permission","Site permission","https://"+host+(port.empty()?"":":"+port)+tr(" requests:")+"\n\n"+utf8(names)+"\n"+tr("Only allow if you trust this site."),
             [this,id,requested_navigation,cb=std::move(cb)](bool yes){auto* tab=find(id);cb(yes&&tab&&tab==current()&&!tab->closing&&!shutting_&&tab->navigation==requested_navigation);});
     }
     static std::string now(){
@@ -649,13 +727,15 @@ public:
         auto path=store_dir_/name;auto temp=path;temp+=L".tmp";
         std::ofstream output(temp,std::ios::binary|std::ios::trunc);
         if(!output)return;output.write(json.data(),static_cast<std::streamsize>(json.size()));output.close();
-        if(output)MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+        if(output)MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
     }
     void read_profile(){
         if(smoke_)return;
         auto local=env("LOCALAPPDATA");if(local.empty())return;
         store_dir_=std::filesystem::path(wide(local))/L"Jaura"/L"Profile";
         std::error_code ec;std::filesystem::create_directories(store_dir_,ec);if(ec){store_dir_.clear();return;}
+        {std::ifstream f(store_dir_/L"language.txt");std::string chosen;f>>chosen;first_setup_=!jaura::localizations.count(chosen);if(!first_setup_)lang=chosen;}
+        restore_account();
         if(auto list=read_list(L"jaura-history.json")){
             for(size_t i=0;i<list->GetSize()&&i<500;++i){
                 auto row=list->GetDictionary(i);if(!row)continue;
@@ -676,13 +756,16 @@ public:
             }
         }
     }
-    void save_history(){
+    void save_history(){history_dirty_=true;}
+    void save_downloads(){downloads_dirty_=true;}
+    void flush_profile(){if(history_dirty_){history_dirty_=false;write_history();}if(downloads_dirty_){downloads_dirty_=false;write_downloads();}}
+    void write_history(){
         auto list=CefListValue::Create();size_t i=0;
         for(const auto& v:visits_){auto d=CefDictionaryValue::Create();
             d->SetString("url",v.url);d->SetString("title",v.title);d->SetString("when",v.when);list->SetDictionary(i++,d);}
         write_list(L"jaura-history.json",list);
     }
-    void save_downloads(){
+    void write_downloads(){
         auto list=CefListValue::Create();size_t i=0;
         for(const auto& r:downloads_){if(!jaura::persist_download(r))continue;if(i>=500)break;
             auto d=CefDictionaryValue::Create();d->SetString("name",r.name);d->SetString("url",r.url);
@@ -711,7 +794,7 @@ public:
         if(callback&&jaura::download_active(d))download_callbacks_[c]=callback;
         else if(!jaura::download_active(d))download_callbacks_.erase(c);
         if(!private_mode&&(old!=d.status||!suggested.empty()))save_downloads();
-        if(panel_=="downloads")sync();
+        if(panel_=="downloads"||panel_=="downloads-quick")sync();
     }
     uint64_t id_for_download(std::unordered_map<uint32_t,uint64_t>& ids,uint32_t cefid,bool private_mode){
         auto found=ids.find(cefid);if(found!=ids.end())return found->second;
@@ -737,7 +820,7 @@ public:
         }
         // Never overwrite an existing file without the OS file chooser.
         download_choose_=false;
-        show_prompt("download-save","Save download?",utf8(name)+"\n\n"+(path.empty()?"Choose where to save this file.":"Destination: "+utf8(path.wstring())),
+        show_prompt("download-save","Save download?",utf8(name)+"\n\n"+(path.empty()?tr("Choose where to save this file."):tr("Destination: ")+utf8(path.wstring())),
             [this,callback,path](bool yes){
                 if(!yes)return;
                 std::error_code ec;
@@ -747,11 +830,81 @@ public:
             });
     }
     void open_manager(int kind){open_panel(kind==ID_HISTORY?"history":"downloads");}
+    static bool valid_account_token(const std::string& value){return value.size()==43&&std::all_of(value.begin(),value.end(),[](unsigned char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_';});}
+    void save_account(){
+        if(store_dir_.empty()||smoke_)return;auto file=store_dir_/L"account.dat";
+        if(account_session_.empty()){std::error_code ec;std::filesystem::remove(file,ec);return;}
+        DATA_BLOB input{static_cast<DWORD>(account_session_.size()),reinterpret_cast<BYTE*>(account_session_.data())},out{};
+        if(CryptProtectData(&input,L"Jaura account",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out)){
+            auto temp=file;temp+=L".tmp";std::ofstream f(temp,std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(out.pbData),out.cbData);f.close();LocalFree(out.pbData);if(f)MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING);
+        }
+    }
+    void restore_account(){
+        if(store_dir_.empty()||smoke_)return;auto file=store_dir_/L"account.dat";std::error_code ec;auto size=std::filesystem::file_size(file,ec);if(ec||!size||size>8192)return;
+        std::ifstream f(file,std::ios::binary);std::string bytes((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());DATA_BLOB in{static_cast<DWORD>(bytes.size()),reinterpret_cast<BYTE*>(bytes.data())},out{};
+        if(CryptUnprotectData(&in,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out)){std::string secret(reinterpret_cast<char*>(out.pbData),out.cbData);SecureZeroMemory(out.pbData,out.cbData);LocalFree(out.pbData);if(valid_account_token(secret))account_session_=std::move(secret);}
+    }
+    void account_cancel(){
+        ++account_epoch_;auto r=account_request_;account_request_=nullptr;if(r)r->Cancel();account_poll_.clear();account_status_.clear();
+    }
+    void account_fail(){account_poll_.clear();account_status_="Sign-in failed. Check your connection and try again.";sync();}
+    void account_call(const std::string& route,const std::string& json,const std::string& bearer,std::function<void(int,CefRefPtr<CefDictionaryValue>)> done){
+        if(account_request_||shutting_||smoke_||!chrome_context_)return;
+        auto req=CefRequest::Create();req->SetURL("https://irautox.ir:5676/v1/"+route);req->SetMethod("POST");req->SetHeaderByName("Content-Type","application/json",true);req->SetHeaderByName("Accept","application/json",true);
+        if(!bearer.empty())req->SetHeaderByName("Authorization","Bearer "+bearer,true);
+        auto postdata=CefPostData::Create();auto element=CefPostDataElement::Create();element->SetToBytes(json.size(),json.data());postdata->AddElement(element);req->SetPostData(postdata);
+        req->SetFlags(UR_FLAG_SKIP_CACHE|UR_FLAG_STOP_ON_REDIRECT);
+        unsigned epoch=account_epoch_;
+        auto c=new AccountRequest([this,epoch,done](int code,CefRefPtr<CefDictionaryValue> data){if(shell!=this||shutting_||epoch!=account_epoch_)return;account_request_=nullptr;done(code,data);});
+        request_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+        account_request_=CefURLRequest::Create(req,c,chrome_context_);if(!account_request_)account_fail();
+    }
+    bool set_account_profile(CefRefPtr<CefDictionaryValue> profile){
+        if(!profile)return false;auto email=profile->GetString("email").ToString(),name=profile->GetString("name").ToString(),avatar=profile->GetString("avatar").ToString();
+        if(email.empty()||email.size()>320||name.size()>640)return false;
+        if(avatar.size()>140000||!(avatar.rfind("data:image/png;base64,",0)==0||avatar.rfind("data:image/jpeg;base64,",0)==0||avatar.rfind("data:image/webp;base64,",0)==0))avatar.clear();
+        account_profile_=CefDictionaryValue::Create();account_profile_->SetString("email",email);account_profile_->SetString("name",name);account_profile_->SetString("avatar",avatar);account_status_.clear();sync();return true;
+    }
+    void account_me(){if(account_session_.empty()||account_request_)return;
+        account_call("me","{}",account_session_,[this](int code,CefRefPtr<CefDictionaryValue> data){if(code==200&&data&&set_account_profile(data->GetDictionary("profile")))return;if(code==401){account_session_.clear();save_account();}account_fail();});
+    }
+    void account_login(){
+        if(current()&&current()->private_mode)return;if(account_profile_||smoke_)return;account_cancel();account_status_="Connecting securely…";sync();
+        account_call("start","{}","",[this](int code,CefRefPtr<CefDictionaryValue> data){
+            if(code!=200||!data){account_fail();return;}auto url=data->GetString("url").ToString();auto poll=data->GetString("poll").ToString();CefURLParts parts;
+            if(!valid_account_token(poll)||!CefParseURL(url,parts)||CefString(&parts.scheme).ToString()!="https"||CefString(&parts.host).ToString()!="accounts.google.com"||CefString(&parts.path).ToString()!="/o/oauth2/v2/auth"||!CefString(&parts.username).empty()||!CefString(&parts.password).empty()||(!CefString(&parts.port).empty()&&CefString(&parts.port).ToString()!="443")){account_fail();return;}
+            if(reinterpret_cast<INT_PTR>(ShellExecuteW(window_,L"open",wide(url).c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32){account_fail();return;}
+            account_poll_=poll;auto now=std::chrono::steady_clock::now();poll_at_=now+std::chrono::seconds(3);account_deadline_=now+std::chrono::minutes(10);account_status_="Finish sign-in in your system browser.";sync();
+        });
+    }
+    void account_tick(){
+        auto now=std::chrono::steady_clock::now();
+        if(account_request_&&now>=request_deadline_){account_cancel();account_fail();return;}
+        if(account_poll_.empty()||account_request_)return;
+        if(now>=account_deadline_){account_fail();return;}if(now<poll_at_)return;
+        poll_at_=now+std::chrono::seconds(3);
+        account_call("poll","{\"poll\":\""+account_poll_+"\"}","",[this](int code,CefRefPtr<CefDictionaryValue> data){
+            if(code!=200||!data){account_fail();return;}if(data->GetString("status").ToString()=="pending")return;
+            auto secret=data->GetString("session").ToString();if(!valid_account_token(secret)||!set_account_profile(data->GetDictionary("profile"))){account_fail();return;}
+            account_session_=secret;account_poll_.clear();save_account();sync();
+        });
+    }
+    void account_logout(){if(current()&&current()->private_mode)return;account_cancel();auto secret=account_session_;account_session_.clear();account_profile_=nullptr;save_account();sync();
+        if(!secret.empty())account_call("logout","{}",secret,[this](int,CefRefPtr<CefDictionaryValue>){sync();});}
+    void set_language(const std::string& next){
+        if(!jaura::localizations.count(next)||next==lang)return;
+        auto oldhome=home_url(),oldprivate=private_home_url();lang=next;
+        for(auto& tab:tabs_){if(tab.url==oldhome||tab.url==oldprivate)load(tab,tab.private_mode?private_home_url():home_url());}
+        if(!first_setup_&&!store_dir_.empty()){std::ofstream f(store_dir_/L"language.txt",std::ios::trunc);f<<lang;}
+        last_state_.clear();if(chrome_&&!panel_.empty())chrome_->GetHost()->SetFocus(true);sync();
+    }
+    void finish_setup(){first_setup_=false;if(!store_dir_.empty()){std::ofstream f(store_dir_/L"language.txt",std::ios::trunc);f<<lang;}dismiss();}
     void chrome_command(const std::string& cmd,const std::string& value,uint64_t id){
         if(shutting_)return;
         trace("HTML command: "+cmd);
+        if(cmd=="set-language"){set_language(value);return;}if(cmd=="setup-done"||cmd=="setup-signin"){finish_setup();if(cmd=="setup-signin"){open_panel("account");account_login();}return;}if(cmd=="account-login"){account_login();return;}if(cmd=="account-cancel"){account_cancel();sync();return;}if(cmd=="account-logout"){account_logout();return;}if(cmd=="devtools-close"){close_devtools();return;}
         if(cmd=="ready"){last_state_.clear();chrome_ready();return;}if(cmd=="smoke-complete"){smoke_complete();return;}
-        if(cmd=="respond"){if(prompt_callback_){download_choose_=panel_=="download-save"&&value=="choose";respond(value=="yes"||download_choose_);}return;}if(cmd=="dismiss"){dismiss();return;}
+        if(cmd=="respond"){if(prompt_callback_){download_choose_=panel_=="download-save"&&value=="choose";respond(value=="yes"||download_choose_);}return;}if(cmd=="dismiss"){if(panel_=="setup")finish_setup();else dismiss();return;}
         if(cmd=="minimize"){ShowWindow(window_,SW_MINIMIZE);return;}if(cmd=="maximize"){ShowWindow(window_,IsZoomed(window_)?SW_RESTORE:SW_MAXIMIZE);return;}
         if(cmd=="exit"){shutdown();return;}
         if(cmd=="drag"){if(GetKeyState(VK_LBUTTON)&0x8000){ReleaseCapture();POINT pt{};GetCursorPos(&pt);SendMessageW(window_,WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(pt.x,pt.y));}return;}
@@ -759,7 +912,7 @@ public:
             for(size_t i=0;i<tabs_.size();++i)if(static_cast<uint64_t>(tabs_[i].browser->GetIdentifier())==id){if(cmd=="activate")activate(i);else{auto& tab=tabs_[i];if(permission_tab_==tab.browser->GetIdentifier())dismiss();cancel(tab);tab.browser->GetHost()->CloseBrowser(false);}break;}return;
         }
         if(cmd=="add"||cmd=="private"){bool priv=cmd=="private"||(current()&&current()->private_mode);if(add(priv?private_home_url():home_url(),priv))focus_address();return;}
-        if(cmd=="history"||cmd=="downloads"||cmd=="cookies"||cmd=="menu"||cmd=="security"){open_panel(cmd);return;}
+        if(cmd=="history"||cmd=="downloads"||cmd=="downloads-quick"||cmd=="cookies"||cmd=="menu"||cmd=="security"||cmd=="language"||cmd=="account"){open_panel(cmd);return;}
         if(cmd=="refresh-panel"){last_state_.clear();sync();return;}
         auto* t=current();if(!t)return;
         if(cmd=="clear-history"||cmd=="clear-downloads"){
@@ -769,7 +922,7 @@ public:
                 [this,bid,priv,history](bool yes){if(!yes)return;auto* tab=find(bid);if(!tab||tab!=current()||tab->private_mode!=priv)return;
                 if(history){visits_.clear();save_history();}else{downloads_.erase(std::remove_if(downloads_.begin(),downloads_.end(),[priv](const auto& d){return d.private_mode==priv&&!jaura::download_active(d);}),downloads_.end());if(!priv)save_downloads();}open_panel(history?"history":"downloads");});return;
         }
-        if(cmd.rfind("download-",0)==0&&panel_=="downloads"){
+        if(cmd.rfind("download-",0)==0&&(panel_=="downloads"||panel_=="downloads-quick")){
             auto it=std::find_if(downloads_.begin(),downloads_.end(),[&](const auto& d){return d.id==id&&d.private_mode==t->private_mode;});if(it==downloads_.end())return;
             if(cmd=="download-folder"&&it->status=="Complete"&&!it->path.empty()){
                 auto file=wide(it->path);PIDLIST_ABSOLUTE pidl=ILCreateFromPathW(file.c_str());
@@ -794,12 +947,15 @@ public:
         }
     }
     void title(int id,const std::wstring& title){
-        if(auto* t=find(id)){t->title=title.empty()?L"زبانه جدید":title.substr(0,200);sync();
+        if(auto* t=find(id)){t->title=title.empty()?wide(tr("New tab")):title.substr(0,200);sync();
 
         }
     }
     void loading(int id,bool value){if(auto* t=find(id)){t->loading=value;if(!value)t->pending_url=t->url;sync();}}
 };
+void DevClient::OnAfterCreated(CefRefPtr<CefBrowser> b){if(shell)shell->dev_created(b);}
+bool DevClient::DoClose(CefRefPtr<CefBrowser> b){return shell&&shell->close_host(b);}
+void DevClient::OnBeforeClose(CefRefPtr<CefBrowser>){if(shell)shell->dev_closed();}
 void ChromeClient::OnAfterCreated(CefRefPtr<CefBrowser> b){if(shell)shell->chrome_created(b);}
 void ChromeClient::OnLoadEnd(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,int){
     if(shell&&f->IsMain())shell->post([b]{if(shell&&shell->trusted_chrome(b))shell->chrome_ready();});
@@ -824,8 +980,7 @@ bool ChromeClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> b,CefRefPtr<Ce
 bool Client::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams> params,int command,EventFlags){
     if(command!=MENU_ID_USER_FIRST)return false;
     if(!shell||Shell::internal(browser))return true;
-    CefWindowInfo info;Shell::dev_window(info,shell->hwnd());
-    CefBrowserSettings settings;browser->GetHost()->ShowDevTools(info,nullptr,settings,CefPoint(params->GetXCoord(),params->GetYCoord()));return true;
+    shell->devtools(true,CefPoint(params->GetXCoord(),params->GetYCoord()));return true;
 }
 bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,CefRefPtr<CefRequest> request,bool gesture,bool){
     return shell&&f->IsMain()&&shell->before_browse(b->GetIdentifier(),request->GetURL().ToString(),gesture);
@@ -840,7 +995,7 @@ void Client::OnLoadError(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,ErrorCode
 bool Client::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame>,const CefString& origin,uint32_t mask,CefRefPtr<CefMediaAccessCallback> callback){
     const wchar_t* labels[]={L"Microphone",L"Camera",L"System audio capture",L"Screen sharing"};
     std::wstring names;
-    for(unsigned i=0;i<4;++i)if(mask&(1u<<i))names+=std::wstring(L"• ")+labels[i]+L"\n";
+    for(unsigned i=0;i<4;++i)if(mask&(1u<<i))names+=std::wstring(L"• ")+wide(tr(utf8(labels[i])))+L"\n";
     auto id=b->GetIdentifier();auto* t=shell?shell->find(id):nullptr;
     if(!t||!mask||(mask&~15u)){callback->Cancel();return true;}
     auto nav=t->navigation;auto source=origin.ToString();
@@ -854,7 +1009,7 @@ bool Client::OnShowPermissionPrompt(CefRefPtr<CefBrowser> b,uint64_t prompt_id,c
     // capabilities are denied rather than granted under a generic label.
     const wchar_t* labels[]={L"Augmented reality",L"Camera pan/tilt/zoom",L"Camera",L"Captured window control",L"Clipboard",L"Top-level storage access",L"Disk quota",L"Local fonts",L"Location",L"Hand tracking",L"Identity provider",L"Idle detection",L"Microphone",L"MIDI devices",L"Multiple downloads",L"Notifications",L"Keyboard lock",L"Pointer lock",L"Protected media identifiers",L"Protocol handler",L"Storage access",L"Virtual reality",L"Web app installation",L"Window management",L"File system access",L"Local network access",L"Local network",L"Loopback network",L"Sensors",L"Ambient login"};
     std::wstring names;
-    for(unsigned i=0;i<30;++i)if(mask&(1u<<i))names+=std::wstring(L"• ")+labels[i]+L"\n";
+    for(unsigned i=0;i<30;++i)if(mask&(1u<<i))names+=std::wstring(L"• ")+wide(tr(utf8(labels[i])))+L"\n";
     auto id=b->GetIdentifier();auto* t=shell?shell->find(id):nullptr;
     if(!t||!mask||(mask&~((1u<<30)-1))){callback->Continue(CEF_PERMISSION_RESULT_DENY);return true;}
     auto nav=t->navigation;auto source=origin.ToString();
@@ -881,6 +1036,7 @@ void Client::OnDownloadUpdated(CefRefPtr<CefBrowser>,CefRefPtr<CefDownloadItem> 
     if(shell&&item&&item->IsValid())shell->update_download(item,private_mode_,private_epoch_,{},cb);
 }
 bool Client::DoClose(CefRefPtr<CefBrowser> b){return shell&&shell->close_host(b);}
+void Client::OnAfterCreated(CefRefPtr<CefBrowser> b){if(shell&&pending_host_){auto host=pending_host_;pending_host_=nullptr;shell->tab_created(b,host,std::move(pending_url_),private_mode_);}}
 void Client::OnBeforeClose(CefRefPtr<CefBrowser> b){if(shell)shell->closed(b->GetIdentifier());}
 void Client::OnAddressChange(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,const CefString& url){if(shell&&f->IsMain())shell->address(b->GetIdentifier(),url.ToString());}
 void Client::OnTitleChange(CefRefPtr<CefBrowser> b,const CefString& title){if(shell)shell->title(b->GetIdentifier(),title.ToWString());}
@@ -945,7 +1101,8 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,LPWSTR,int,void* sandbox_
     settings.command_line_args_disabled=true;
     settings.persist_session_cookies=true;
     settings.log_severity=smoke?LOGSEVERITY_INFO:LOGSEVERITY_WARNING;
-    CefString(&settings.locale)="fa";
+    {auto local=env("LOCALAPPDATA");if(!local.empty()&&!smoke){std::ifstream f(std::filesystem::path(wide(local))/L"Jaura"/L"Profile"/L"language.txt");std::string saved;f>>saved;if(jaura::localizations.count(saved))lang=saved;}}
+    CefString(&settings.locale)=lang=="en"?"en-US":lang;
     if(smoke)CefString(&settings.log_file)=wide(marker+".log");
     auto local=env("LOCALAPPDATA");if(local.empty())return 3;
     auto profile=std::filesystem::path(wide(local))/L"Jaura"/(smoke?(L"SmokeProfile-"+std::to_wstring(GetCurrentProcessId())):L"Profile");

@@ -59,7 +59,7 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 Name: "{autoprograms}\Jaura"; Filename: "{app}\Jaura.exe"
 [Run]
 Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant ""*S-1-15-2-2:(OI)(CI)(RX)"" /T"; Flags: runhidden waituntilterminated
-Filename: "{app}\Jaura.exe"; Description: "اجرای ژائورا"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Jaura.exe"; Description: "Launch Jaura (choose your language and optionally sign in with Google)"; Flags: nowait postinstall skipifsilent
 
 #ifdef Update
 [Code]
