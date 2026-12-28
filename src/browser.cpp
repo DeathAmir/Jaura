@@ -49,7 +49,7 @@ namespace {
 constexpr COLORREF BG=RGB(255,255,255), PANEL=RGB(245,246,248), LINE=RGB(222,225,230),
     TEXT=RGB(30,33,38), MUTED=RGB(100,105,114), ACCENT=RGB(42,94,180);
 enum : int {ID_BACK=101,ID_FORWARD,ID_RELOAD,ID_HOME,ID_GO,ID_ADD,ID_CLOSE,ID_MIN,ID_MAX,ID_EXIT,ID_DEV,ID_SECURITY,ID_MENU,ID_HISTORY=200,ID_DOWNLOADS,ID_PRIVATE,ID_COOKIE_ALLOW,ID_COOKIE_BLOCK,ID_COOKIE_CLEAR,ID_COOKIE_SITE_ALLOW,ID_COOKIE_SITE_BLOCK};
-constexpr UINT WM_NEW_TAB=WM_APP+1, WM_ACTION=WM_APP+2;
+constexpr UINT WM_NEW_TAB=WM_APP+1, WM_ACTION=WM_APP+2, WM_CLOSE_HOST=WM_APP+3, WM_FINISH_CLOSE=WM_APP+4;
 std::string data_page(const std::string& content) {
     return "data:text/html;base64,"+CefBase64Encode(content.data(),content.size()).ToString();
 }
@@ -98,6 +98,7 @@ public:
     void OnBeforeContextMenu(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefRefPtr<CefContextMenuParams>,CefRefPtr<CefMenuModel> model) override{model->Clear();}
     void OnAfterCreated(CefRefPtr<CefBrowser>) override;
     void OnLoadEnd(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int) override;
+    bool DoClose(CefRefPtr<CefBrowser>) override;
     void OnBeforeClose(CefRefPtr<CefBrowser>) override;
     bool OnPreKeyEvent(CefRefPtr<CefBrowser>,const CefKeyEvent&,CefEventHandle,bool*) override;
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,CefProcessId,CefRefPtr<CefProcessMessage>) override;
@@ -141,6 +142,7 @@ public:
     bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,const CefString&,uint32_t,CefRefPtr<CefMediaAccessCallback>) override;
     bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>,uint64_t,const CefString&,uint32_t,CefRefPtr<CefPermissionPromptCallback>) override;
     void OnDismissPermissionPrompt(CefRefPtr<CefBrowser>,uint64_t,cef_permission_request_result_t) override;
+    bool DoClose(CefRefPtr<CefBrowser>) override;
     void OnBeforeClose(CefRefPtr<CefBrowser>) override;
     void OnAddressChange(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,const CefString&) override;
     void OnTitleChange(CefRefPtr<CefBrowser>,const CefString&) override;
@@ -158,6 +160,7 @@ private:
 };
 
 struct Tab {
+    HWND host=nullptr;
     CefRefPtr<CefBrowser> browser;
     CefRefPtr<CefURLRequest> request;
     std::wstring title=L"New tab";
@@ -235,9 +238,12 @@ class Shell {
         if(chrome_){auto child=chrome_->GetHost()->GetWindowHandle();if(child&&child!=chrome_host_&&child!=window_)
             SetWindowPos(child,HWND_TOP,0,0,std::max(1,width_),std::max(1,ch),SWP_NOACTIVATE|SWP_SHOWWINDOW);}
         for(size_t i=0;i<tabs_.size();++i){
-            HWND child=tabs_[i].browser->GetHost()->GetWindowHandle();
-            if(child&&child!=content_&&child!=window_){SetWindowPos(child,HWND_TOP,0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top),SWP_NOACTIVATE);
-                ShowWindow(child,i==active_?SW_SHOWNA:SW_HIDE);}
+            auto& tab=tabs_[i];if(!tab.host||!IsWindow(tab.host))continue;
+            SetWindowPos(tab.host,HWND_TOP,0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top),SWP_NOACTIVATE);
+            HWND child=tab.browser->GetHost()->GetWindowHandle();
+            if(child&&child!=tab.host&&child!=window_)
+                SetWindowPos(child,HWND_TOP,0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top),SWP_NOACTIVATE);
+            ShowWindow(tab.host,i==active_?SW_SHOWNA:SW_HIDE);
         }
     }
     LRESULT message(UINT m,WPARAM p,LPARAM l){
@@ -257,6 +263,11 @@ class Shell {
                 if(prompt_callback_&&std::chrono::steady_clock::now()>=prompt_deadline_)dismiss();
                 sync();
             }return 0;
+        case WM_CLOSE_HOST:{
+            HWND host=reinterpret_cast<HWND>(l);
+            bool owned=host&&(host==chrome_host_||std::any_of(tabs_.begin(),tabs_.end(),[host](const Tab& t){return t.host==host;}));
+            if(owned&&IsWindow(host)){trace("destroy browser host");DestroyWindow(host);}return 0;}
+        case WM_FINISH_CLOSE:if(shutting_&&tabs_.empty()&&!chrome_)DestroyWindow(window_);return 0;
         case WM_CLOSE:shutdown();return 0;
         case WM_DESTROY:{KillTimer(window_,1);KillTimer(window_,2);
             MSG queued{};while(PeekMessageW(&queued,window_,WM_ACTION,WM_ACTION,PM_REMOVE))
@@ -414,8 +425,19 @@ public:
     void maybe_smoke(){if(smoke_&&chrome_ready_&&current()&&!smoke_started_){smoke_started_=true;trace("HTML DOM smoke started");chrome_js("window.jauraSmoke&&window.jauraSmoke();");}}
     void smoke_complete(){if(!smoke_||!smoke_started_||tabs_.size()!=1)return;
         smoke_ok_=true;std::ofstream f(std::filesystem::path(wide(smoke_file_)),std::ios::binary);f<<"HTML chrome bridge: address, home, add, history, downloads, security and close passed\n";f.close();shutdown();}
-    void chrome_closed(){chrome_=nullptr;chrome_context_=nullptr;chrome_ready_=false;
-        if(shutting_&&tabs_.empty())DestroyWindow(window_);else if(!shutting_)shutdown();}
+    void chrome_closed(){trace("HTML chrome closed");chrome_=nullptr;chrome_context_=nullptr;chrome_ready_=false;chrome_host_=nullptr;
+        if(shutting_&&tabs_.empty())PostMessageW(window_,WM_FINISH_CLOSE,0,0);else if(!shutting_)shutdown();}
+    bool close_host(CefRefPtr<CefBrowser> browser){
+        HWND host=nullptr;
+        if(chrome_&&browser->GetIdentifier()==chrome_->GetIdentifier())host=chrome_host_;
+        else if(auto* tab=find(browser->GetIdentifier())){tab->closing=true;host=tab->host;}
+        // Each CEF view is parented to its own host. CEF's default DoClose
+        // sends WM_CLOSE to the shared top-level window, not the intended tab.
+        // Destroy only this view's host after the callback returns.
+        if(!host||!IsWindow(host))return false;
+        trace("CEF DoClose: "+std::to_string(browser->GetIdentifier()));
+        return PostMessageW(window_,WM_CLOSE_HOST,0,reinterpret_cast<LPARAM>(host))!=FALSE;
+    }
     bool trusted_chrome(CefRefPtr<CefBrowser> b)const{return chrome_&&b&&b->GetIdentifier()==chrome_->GetIdentifier()&&!shutting_;}
     void open_panel(const std::string& name){
         if(prompt_callback_)respond(false);panel_=name;prompt_title_.clear();prompt_text_.clear();last_state_.clear();layout();sync();if(chrome_)chrome_->GetHost()->SetFocus(true);
@@ -433,17 +455,21 @@ public:
     bool add(const std::string& url,bool private_mode=false){
         if(shutting_||!jau_fn_open_tab_allowed(static_cast<intptr_t>(tabs_.size()),sizeof(void*))){
             if(!shutting_)MessageBeep(MB_ICONWARNING);return false;}
-        auto r=content_rect();CefWindowInfo info;info.SetAsChild(content_,CefRect(0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top)));
+        auto r=content_rect();CefWindowInfo info;
+        HWND host=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
+                                  0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top),content_,nullptr,instance_,nullptr);
+        if(!host)return false;
+        info.SetAsChild(host,CefRect(0,0,std::max(1L,r.right-r.left),std::max(1L,r.bottom-r.top)));
         info.runtime_style=CEF_RUNTIME_STYLE_ALLOY;
         CefRefPtr<CefRequestContext> context=CefRequestContext::GetGlobalContext();
         if(private_mode){
             if(!private_context_){CefRequestContextSettings private_settings;private_settings.persist_session_cookies=false;private_context_=CefRequestContext::CreateContext(private_settings,nullptr);++private_epoch_;}
-            context=private_context_;if(!context)return false;
+            context=private_context_;if(!context){DestroyWindow(host);return false;}
         }
         CefBrowserSettings settings;CefRefPtr<Client> client(new Client(private_mode,private_epoch_));
         auto browser=CefBrowserHost::CreateBrowserSync(info,client,url,settings,nullptr,context);
-        if(!browser)return false;
-        Tab tab;tab.browser=browser;tab.url=url;tab.private_mode=private_mode;tab.loading=browser->IsLoading();tabs_.push_back(std::move(tab));activate(tabs_.size()-1);return true;
+        if(!browser){DestroyWindow(host);return false;}
+        Tab tab;tab.host=host;tab.browser=browser;tab.url=url;tab.private_mode=private_mode;tab.loading=browser->IsLoading();tabs_.push_back(std::move(tab));activate(tabs_.size()-1);return true;
     }
     void activate(size_t i){if(i>=tabs_.size())return;if(!panel_.empty())dismiss();active_=i;layout();if(auto* t=current())t->browser->GetHost()->SetFocus(true);sync();}
     void focus_address(){if(chrome_){chrome_->GetHost()->SetFocus(true);chrome_js("window.jauraFocus&&window.jauraFocus();");}}
@@ -523,6 +549,7 @@ public:
     }
     void close_current(){if(auto* t=current()){if(t->closing)return;cancel(*t);t->browser->GetHost()->CloseBrowser(false);}}
     void closed(int id){
+        trace("content closed: "+std::to_string(id));
         auto it=std::find_if(tabs_.begin(),tabs_.end(),[&](const Tab& t){return t.browser->GetIdentifier()==id;});
         if(it==tabs_.end())return;
         size_t index=static_cast<size_t>(it-tabs_.begin());if(permission_tab_==id&&prompt_callback_)respond(false);cancel(*it);tabs_.erase(it);
@@ -541,7 +568,7 @@ public:
         for(auto& t:tabs_){t.closing=true;cancel(t);list.push_back(t.browser);}
         for(auto& b:list)b->GetHost()->CloseBrowser(true);
     }
-    void close_chrome(){if(chrome_&&!chrome_closing_){chrome_closing_=true;chrome_->GetHost()->CloseBrowser(true);}else if(!chrome_)DestroyWindow(window_);}
+    void close_chrome(){if(chrome_&&!chrome_closing_){chrome_closing_=true;chrome_->GetHost()->CloseBrowser(true);}else if(!chrome_)PostMessageW(window_,WM_FINISH_CLOSE,0,0);}
     void address(int id,const std::string& value){if(auto* t=find(id)){
         t->url=value;t->pending_url=value;
         if(internal(t->browser)&&t->browser->GetHost()->HasDevTools())t->browser->GetHost()->CloseDevTools();
@@ -777,6 +804,7 @@ void ChromeClient::OnAfterCreated(CefRefPtr<CefBrowser> b){if(shell)shell->chrom
 void ChromeClient::OnLoadEnd(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,int){
     if(shell&&f->IsMain())shell->post([b]{if(shell&&shell->trusted_chrome(b))shell->chrome_ready();});
 }
+bool ChromeClient::DoClose(CefRefPtr<CefBrowser> b){return shell&&shell->close_host(b);}
 void ChromeClient::OnBeforeClose(CefRefPtr<CefBrowser>){if(shell)shell->chrome_closed();}
 bool ChromeClient::OnPreKeyEvent(CefRefPtr<CefBrowser>,const CefKeyEvent& e,CefEventHandle,bool*){
     return shell&&e.type==KEYEVENT_RAWKEYDOWN&&shell->shortcut(e.windows_key_code,(e.modifiers&EVENTFLAG_CONTROL_DOWN)!=0,(e.modifiers&EVENTFLAG_SHIFT_DOWN)!=0);
@@ -852,6 +880,7 @@ bool Client::OnBeforeDownload(CefRefPtr<CefBrowser> browser,CefRefPtr<CefDownloa
 void Client::OnDownloadUpdated(CefRefPtr<CefBrowser>,CefRefPtr<CefDownloadItem> item,CefRefPtr<CefDownloadItemCallback> cb){
     if(shell&&item&&item->IsValid())shell->update_download(item,private_mode_,private_epoch_,{},cb);
 }
+bool Client::DoClose(CefRefPtr<CefBrowser> b){return shell&&shell->close_host(b);}
 void Client::OnBeforeClose(CefRefPtr<CefBrowser> b){if(shell)shell->closed(b->GetIdentifier());}
 void Client::OnAddressChange(CefRefPtr<CefBrowser> b,CefRefPtr<CefFrame> f,const CefString& url){if(shell&&f->IsMain())shell->address(b->GetIdentifier(),url.ToString());}
 void Client::OnTitleChange(CefRefPtr<CefBrowser> b,const CefString& title){if(shell)shell->title(b->GetIdentifier(),title.ToWString());}
