@@ -41,3 +41,12 @@ This is an early browser, not a fully hardened or audited Chrome replacement. It
 - Jaura asks for permissions surfaced by CEF for the active HTTPS tab, identifies the requesting origin, and denies unknown/background requests. Chromium and OS restrictions still apply.
 - Jaura.exe is explicitly used for subprocesses. Unsigned CEF bootstrap binaries receive Jaura version metadata; signed originals are left unchanged to preserve their signatures. The update includes only Jaura binaries and fonts, and accepts a matching original bootstrap.
 - Run the Windows build with `-Diagnostics` for the renderer smoke diagnostic. Native UI interaction, certificate validation, and permissions also need runtime checks on Windows.
+
+### History, downloads and privacy
+
+- Ctrl+H opens browsing history, Ctrl+J opens downloads, and Ctrl+Shift+N opens an isolated private tab. These actions are also available in the toolbar menu.
+- Normal history and download records are stored in JSON files inside the local profile; clear them independently from their pages. Download files are never deleted when history is cleared. Download rows display their progress, allow pause/resume/cancel while in progress, and show completed files in Explorer. A Save As dialog lets the user choose the destination.
+- Normal cookies are persisted by Chromium and can be allowed or blocked by default or for the current site; use the menu to clear the current profile's cookies. Cookie settings may be overridden by Chromium's other privacy policies.
+- Private tabs share a separate CEF request context with an empty cache path, and their history and download records are never written to disk by Jaura. The in-memory private context and records are discarded after the last private tab closes. Explicitly saved download files remain. Private mode does not hide activity from websites, networks, or the operating system.
+- Embedded SVGs are the original Lucide 0.456.0 icons (ISC license included with the installer), not hotlinked resources.
+- Windows Actions publishes three distinct artifacts per architecture: Jaura-Setup-Offline, Jaura-Setup-Online, and Jaura-Update.

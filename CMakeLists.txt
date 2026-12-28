@@ -59,10 +59,11 @@ else()
 endif()
 add_custom_target(jau_policy DEPENDS "${JAU_OBJ}" "${JAU_HEADER}")
 set_source_files_properties("${JAU_OBJ}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
-add_custom_command(OUTPUT "${GENERATED}/home_html.h"
+file(GLOB LUCIDE_ICONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/lucide/*.svg")
+add_custom_command(OUTPUT "${GENERATED}/home_html.h" "${GENERATED}/lucide_icons.h"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.py" "${CMAKE_CURRENT_SOURCE_DIR}/ui/home.html" "${GENERATED}/home_html.h"
-  DEPENDS tools/embed.py ui/home.html ui/Vazirmatn-Bold.woff2 VERBATIM)
-add_library(Jaura SHARED src/browser.cpp "${JAU_OBJ}" "${JAU_HEADER}" "${GENERATED}/home_html.h")
+  DEPENDS tools/embed.py ui/home.html ui/Vazirmatn-Bold.woff2 ${LUCIDE_ICONS} VERBATIM)
+add_library(Jaura SHARED src/browser.cpp "${JAU_OBJ}" "${JAU_HEADER}" "${GENERATED}/home_html.h" "${GENERATED}/lucide_icons.h")
 add_dependencies(Jaura jau_policy libcef_dll_wrapper)
 SET_LIBRARY_TARGET_PROPERTIES(Jaura)
 target_compile_options(Jaura PRIVATE /utf-8 /WX-)
@@ -75,6 +76,7 @@ SET_LPAC_ACLS(Jaura)
 add_custom_command(TARGET Jaura POST_BUILD
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/brand_bootstrap.py" "${CEF_TARGET_OUT_DIR}/Jaura.exe"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ui/Vazirmatn-Bold.ttf" "${CEF_TARGET_OUT_DIR}/Vazirmatn-Bold.ttf"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ui/lucide/LICENSE" "${CEF_TARGET_OUT_DIR}/Lucide-LICENSE.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ui/OFL.txt" "${CEF_TARGET_OUT_DIR}/Vazirmatn-OFL.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CEF_TARGET_OUT_DIR}/LICENSE.txt"
@@ -90,6 +92,9 @@ add_test(NAME jau_native_policy COMMAND policy_test)
 add_executable(security_test tests/security_test.cpp)
 target_include_directories(security_test PRIVATE src)
 add_test(NAME jaura_security_errors COMMAND security_test)
+add_executable(profile_test tests/profile_test.cpp)
+target_include_directories(profile_test PRIVATE src)
+add_test(NAME jaura_profile_privacy COMMAND profile_test)
 
 endif()
 

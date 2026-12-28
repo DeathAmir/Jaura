@@ -42,6 +42,7 @@ Source: "{#Stage}\Jaura.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Vazirmatn-Bold.ttf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Vazirmatn-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\Lucide-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 #elif defined(Online)
 Source: "{#Stage}\Jaura.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Jaura.dll"; DestDir: "{app}"; Flags: ignoreversion

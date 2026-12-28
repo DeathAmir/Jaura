@@ -28,7 +28,7 @@ $out=Join-Path $build Release
 $stage=Join-Path $root "dist\$Arch"
 if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
 New-Item $stage -ItemType Directory -Force | Out-Null
-Get-ChildItem $out -Force | Where-Object { $_.Extension -notin @(".lib",".pdb",".exp",".ilk") -and $_.Name -notin @("policy_test.exe","security_test.exe") } | Copy-Item -Destination $stage -Recurse -Force
+Get-ChildItem $out -Force | Where-Object { $_.Extension -notin @(".lib",".pdb",".exp",".ilk") -and $_.Name -notin @("policy_test.exe","security_test.exe","profile_test.exe") } | Copy-Item -Destination $stage -Recurse -Force
 Copy-Item "$deps\cef-version.txt" "$stage\cef-version.txt"
 foreach($file in @("Jaura.exe","Jaura.dll","libcef.dll","chrome_elf.dll","resources.pak","icudtl.dat")){
  if(!(Test-Path "$stage\$file")){throw "Missing runtime file: $file"}
