@@ -1,0 +1,64 @@
+name: Jaura Windows CEF
+on:
+  push:
+    branches: [main, jaura-native-cef]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: DeathAmir/Jau-lang
+          ref: e486939742f71162b1312e215e7ae93e40fdd5ff
+          path: .deps/jau
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: .deps/${{ matrix.arch }}
+          key: cef-binary-wrapper-v1-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: |
+            cef-binary-wrapper-v1-${{ matrix.arch }}-
+      - name: Build native Jau compiler
+        shell: pwsh
+        run: |
+          cmake -S .deps/jau -B .deps/jau-build -A x64 -DJAU_ENABLE_ASM_FASTOPS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build .deps/jau-build --config Release --parallel 32
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build Jaura and compress installer
+        shell: pwsh
+        run: |
+          $jauc = (Resolve-Path .deps/jau-build/Release/jauc.exe).Path
+          ./tools/build.ps1 -Arch ${{ matrix.arch }} -Jauc $jauc -Diagnostics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jaura-Setup-Offline-${{ matrix.arch }}
+          path: artifacts/Jaura-Setup-${{ matrix.arch }}.exe*
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload online installer separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jaura-Setup-Online-${{ matrix.arch }}
+          path: artifacts/Jaura-Setup-Online-${{ matrix.arch }}.exe*
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload lightweight update separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jaura-Update-${{ matrix.arch }}
+          path: artifacts/Jaura-Update-${{ matrix.arch }}.exe*
+          if-no-files-found: error
+          compression-level: 0
+

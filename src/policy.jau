@@ -1,0 +1,36 @@
+func navigation_kind(web_scheme, explicit_scheme, whitespace, host_like) {
+    if (web_scheme != 0) { return 1; }
+    if (explicit_scheme != 0) { return 4; }
+    if (whitespace != 0) { return 3; }
+    if (host_like != 0) { return 2; }
+    return 3;
+}
+
+func open_tab_allowed(count, word_bytes) {
+    if (word_bytes == 4) { return count < 10; }
+    return count < 32;
+}
+
+func next_tab(active, count, reverse) {
+    if (count < 1) { return 0; }
+    if (reverse != 0) {
+        if (active == 0) { return count - 1; }
+        return active - 1;
+    }
+    if (active + 1 >= count) { return 0; }
+    return active + 1;
+}
+
+func tab_after_close(removed, count) {
+    if (count < 1) { return 0; }
+    if (removed >= count) { return count - 1; }
+    return removed;
+}
+
+func url_unreserved(c) {
+    if (c >= 65 && c <= 90) { return 1; }
+    if (c >= 97 && c <= 122) { return 1; }
+    if (c >= 48 && c <= 57) { return 1; }
+    if (c == 45 || c == 46 || c == 95 || c == 126) { return 1; }
+    return 0;
+}
