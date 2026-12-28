@@ -214,5 +214,13 @@
   "No results found.": "Keine Ergebnisse gefunden.",
   "Try a different query.": "Andere Suchanfrage versuchen.",
   "More results on Google": "Weitere Ergebnisse bei Google",
-  "Private browsing · Jaura": "Privates Surfen · Jaura"
+  "Private browsing · Jaura": "Privates Surfen · Jaura",
+  "Continue on the Jaura sign-in page.": "Auf der Jaura-Anmeldeseite fortfahren.",
+  "Could not connect to the Jaura account server.": "Der Jaura-Kontoserver ist nicht erreichbar.",
+  "Sign-in expired. Start again.": "Anmeldung abgelaufen. Bitte erneut starten.",
+  "Too many attempts. Try again shortly.": "Zu viele Versuche. Bitte später erneut versuchen.",
+  "Google sign-in was cancelled.": "Google-Anmeldung abgebrochen.",
+  "Google authorization failed on the server.": "Google-Autorisierung auf dem Server fehlgeschlagen.",
+  "The Jaura account server rejected the request.": "Der Jaura-Kontoserver hat die Anfrage abgelehnt.",
+  "Update the Jaura account server.": "Bitte den Jaura-Kontoserver aktualisieren."
 }

@@ -214,5 +214,13 @@
   "No results found.": "نتیجه‌ای یافت نشد.",
   "Try a different query.": "عبارت دیگری را امتحان کنید.",
   "More results on Google": "نتایج بیشتر در گوگل",
-  "Private browsing · Jaura": "مرور خصوصی · ژائورا"
+  "Private browsing · Jaura": "مرور خصوصی · ژائورا",
+  "Continue on the Jaura sign-in page.": "در صفحه ورود Jaura ادامه دهید.",
+  "Could not connect to the Jaura account server.": "اتصال به سرور حساب Jaura برقرار نشد.",
+  "Sign-in expired. Start again.": "زمان ورود تمام شد؛ دوباره شروع کنید.",
+  "Too many attempts. Try again shortly.": "تعداد درخواست‌ها زیاد است. کمی بعد تلاش کنید.",
+  "Google sign-in was cancelled.": "ورود گوگل لغو شد.",
+  "Google authorization failed on the server.": "تأیید هویت گوگل در سرور ناموفق بود.",
+  "The Jaura account server rejected the request.": "سرور حساب Jaura درخواست را رد کرد.",
+  "Update the Jaura account server.": "سرور حساب Jaura را به‌روزرسانی کنید."
 }

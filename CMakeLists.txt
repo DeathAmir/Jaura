@@ -61,10 +61,10 @@ add_custom_target(jau_policy DEPENDS "${JAU_OBJ}" "${JAU_HEADER}")
 set_source_files_properties("${JAU_OBJ}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
 file(GLOB LOCALES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/locales/*.json")
 file(GLOB LUCIDE_ICONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/lucide/*.svg")
-add_custom_command(OUTPUT "${GENERATED}/home_html.h" "${GENERATED}/home_html_en.h" "${GENERATED}/home_html_fa.h" "${GENERATED}/home_html_de.h" "${GENERATED}/locales.h" "${GENERATED}/chrome_html.h" "${GENERATED}/lucide_icons.h"
+add_custom_command(OUTPUT "${GENERATED}/home_html.h" "${GENERATED}/home_html_en.h" "${GENERATED}/home_html_fa.h" "${GENERATED}/home_html_de.h" "${GENERATED}/locales.h" "${GENERATED}/chrome_html.h" "${GENERATED}/jaura_font.h" "${GENERATED}/lucide_icons.h"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.py" "${CMAKE_CURRENT_SOURCE_DIR}/ui/home.html" "${GENERATED}/home_html.h"
   DEPENDS tools/embed.py ui/home.html ui/chrome.html ui/Vazirmatn-Bold.woff2 ${LUCIDE_ICONS} ${LOCALES} VERBATIM)
-add_library(Jaura SHARED src/browser.cpp "${JAU_OBJ}" "${JAU_HEADER}" "${GENERATED}/home_html.h" "${GENERATED}/home_html_en.h" "${GENERATED}/home_html_fa.h" "${GENERATED}/home_html_de.h" "${GENERATED}/locales.h" "${GENERATED}/chrome_html.h" "${GENERATED}/lucide_icons.h")
+add_library(Jaura SHARED src/browser.cpp "${JAU_OBJ}" "${JAU_HEADER}" "${GENERATED}/home_html.h" "${GENERATED}/home_html_en.h" "${GENERATED}/home_html_fa.h" "${GENERATED}/home_html_de.h" "${GENERATED}/locales.h" "${GENERATED}/chrome_html.h" "${GENERATED}/jaura_font.h" "${GENERATED}/lucide_icons.h")
 add_dependencies(Jaura jau_policy libcef_dll_wrapper)
 SET_LIBRARY_TARGET_PROPERTIES(Jaura)
 target_compile_options(Jaura PRIVATE /utf-8 /WX-)

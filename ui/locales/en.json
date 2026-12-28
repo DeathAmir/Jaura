@@ -214,5 +214,13 @@
   "No results found.": "No results found.",
   "Try a different query.": "Try a different query.",
   "More results on Google": "More results on Google",
-  "Private browsing · Jaura": "Private browsing · Jaura"
+  "Private browsing · Jaura": "Private browsing · Jaura",
+  "Continue on the Jaura sign-in page.": "Continue on the Jaura sign-in page.",
+  "Could not connect to the Jaura account server.": "Could not connect to the Jaura account server.",
+  "Sign-in expired. Start again.": "Sign-in expired. Start again.",
+  "Too many attempts. Try again shortly.": "Too many attempts. Try again shortly.",
+  "Google sign-in was cancelled.": "Google sign-in was cancelled.",
+  "Google authorization failed on the server.": "Google authorization failed on the server.",
+  "The Jaura account server rejected the request.": "The Jaura account server rejected the request.",
+  "Update the Jaura account server.": "Update the Jaura account server."
 }

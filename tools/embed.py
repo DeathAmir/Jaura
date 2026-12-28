@@ -24,10 +24,13 @@ for lang, mapping in locales.items():
     write_page(page.encode(), dest.with_name("home_html_"+lang+".h"),"HOME_HTML_"+lang.upper())
 # Keep a generated index header for build compatibility.
 dest.write_text("#pragma once\n"+ "\n".join('#include "home_html_'+l+'.h"' for l in locales),encoding="ascii")
-chrome=(source.parent / "chrome.html").read_bytes().replace(b"__JAURA_LOCALES__",json.dumps(locales,ensure_ascii=True).encode())
+chrome=(source.parent / "chrome.html").read_bytes().replace(b"__JAURA_FONT__",base64.b64encode(font.read_bytes())).replace(b"__JAURA_LOCALES__",json.dumps(locales,ensure_ascii=True).encode())
 write_page(chrome,dest.with_name("chrome_html.h"),"CHROME_HTML")
 def lit(s): return 'R"JI18N('+s+')JI18N"'
 locale_header=dest.with_name("locales.h")
 locale_header.write_text("#pragma once\n#include <string>\n#include <unordered_map>\nnamespace jaura { inline const std::unordered_map<std::string,std::unordered_map<std::string,std::string>> localizations={\n"+",\n".join("{"+lit(lang)+",{"+",".join("{"+lit(k)+","+lit(v)+"}" for k,v in m.items())+"}}" for lang,m in locales.items())+"}; }\n",encoding="utf-8")
 header = pathlib.Path(sys.argv[2]).with_name("lucide_icons.h")
 header.write_text("#pragma once\nnamespace lucide {\n" + "\n".join('inline constexpr char '+name.replace("-", "_")+'[] = R"LUCIDE('+svg+')LUCIDE";' for name, svg in sorted(icons.items()))+"\n}\n", encoding="utf-8")
+
+font_b64=base64.b64encode(font.read_bytes())+b"\0"
+(dest.with_name("jaura_font.h")).write_text("#pragma once\ninline constexpr char JAURA_FONT_BASE64[] = {\n"+",\n".join(",".join(str(x) for x in font_b64[i:i+32]) for i in range(0,len(font_b64),32))+"\n};\n",encoding="ascii")
